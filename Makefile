@@ -10,7 +10,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 $(info CURDIR=$(CURDIR))
 $(info ICON=$(ICON))
 $(info APP_ICON=$(APP_ICON))
-TARGET      := aXPlayer
+TARGET      := XPlayer
 OUTDIR      := out
 BUILD       := build
 SOURCES     := source
@@ -18,7 +18,7 @@ DATA        :=
 INCLUDES    := include
 ROMFS       := romfs
 
-APP_TITLE   := aXPlayer
+APP_TITLE   := XPlayer
 APP_AUTHOR  := keyn
 APP_VERSION := 0.1
 ICON        := $(CURDIR)/romfs/resources/icon.jpg
