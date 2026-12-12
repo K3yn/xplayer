@@ -1,6 +1,6 @@
-# xplayer v0.1
+# xplayer v0.2
 
-A (POC) videoplayer.
+![XPLAYER Main Menu](romfs/images/mainTitle.png)
 
 Features :
 	- Place videos in "sdmc:/media/" folder.
