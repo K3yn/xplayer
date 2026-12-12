@@ -64,7 +64,6 @@ Running in **Applet Mode** restricts available system memory, which can cause pl
 ## Roadmap & Upcoming Work
 
 * Expanding the **Playback**, **Audio**, and **Subtitles** configuration sections with dedicated options.
-* Adding screenshots/GIFs to showcase the interface and themes in this README.
 * Continuing UI polish and stability improvements across local, SMB, and USB playback.
 
 ---
