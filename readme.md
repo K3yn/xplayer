@@ -3,7 +3,7 @@
 </p>
 
 
-A homebrew multimedia media player for **Nintendo Switch**.
+A homebrew media player for **Nintendo Switch**.
 
 Developed with the assistance of Artificial Intelligence (AI) tools for coding, problem-solving and debugging.
 The ideas, decisions, integration and direction belong to its developer. AI is a development assistant not a replacement for human creativity and supervision.
