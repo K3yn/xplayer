@@ -15,7 +15,7 @@ A homebrew multimedia player for **Nintendo Switch**.
 
 | USB Storage | Configuration | About |
 | :---: | :---: | :---: |
-| <img src="Docs/Screenshots/Menus/04.jpg" alt="USB Storage" width="280" /> | <img src="Docs/Screenshots/Menus/05.png" alt="Configuration" width="280" /> | <img src="Docs/Screenshots/Menus/06.png" alt="Appearance" width="280" /> |
+| <img src="Docs/Screenshots/Menus/04.jpg" alt="USB Storage" width="280" /> | <img src="Docs/Screenshots/Menus/05.png" alt="Configuration" width="280" /> | <img src="Docs/Screenshots/Menus/06.png" alt="About" width="280" /> |
 
 | Video Player | Video Player (Audio Tracks) | Video Player (Subtitles) |
 | :---: | :---: | :---: |
@@ -60,7 +60,6 @@ Running in **Applet Mode** restricts available system memory, which can cause pl
 ## Roadmap & Upcoming Work
 
 * Expanding the **Playback**, **Audio**, and **Subtitles** configuration sections with dedicated options.
-* Adding screenshots/GIFs to showcase the interface and themes in this README.
 * Continuing UI polish and stability improvements across local, SMB, and USB playback.
 
 ---
