@@ -9,7 +9,13 @@ Developed with the assistance of Artificial Intelligence (AI) tools for coding, 
 The ideas, decisions, integration and direction belong to its developer. AI is a development assistant not a replacement for human creativity and supervision.
 
 > **Current Release:** `Version 0.3`
-
+	- First stable release.
+	
+	- Known issues:
+		- Crashes when playing videos via Samba (returns to the browser).
+		- Program closes when a USB drive is removed while a video is playing.
+		- Total crash when playing a large video in applet mode.
+		
 ---
 
 ## Screenshots
