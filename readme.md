@@ -3,40 +3,30 @@
 </p>
 
 
-A homebrew media player for **Nintendo Switch**.
+A homebrew multimedia player for **Nintendo Switch**.
 
-Developed with the assistance of Artificial Intelligence (AI) tools for coding, problem-solving and debugging.
-The ideas, decisions, integration and direction belong to its developer. AI is a development assistant not a replacement for human creativity and supervision.
+> **Source version:** `Version 0.3.1`
 
-> **Current Release:** `Version 0.3`
-	- First stable release.
-	
-	- Known issues:
-		- Crashes when playing videos via Samba (returns to the browser).
-		- Program closes when a USB drive is removed while a video is playing.
-		- Total crash when playing a large video in applet mode.
-		
 ---
-
-## Screenshots
 
 | Main Menu | Menu Browser | Local Network |
 | :---: | :---: | :---: |
 | <img src="Docs/Screenshots/Menus/01.jpg" alt="Main Menu" width="280" /> | <img src="Docs/Screenshots/Menus/02.jpg" alt="Menu Browser" width="280" /> | <img src="Docs/Screenshots/Menus/03.jpg" alt="Local Network" width="280" /> |
-| USB Storage | Appearance | About |
+
+| USB Storage | Configuration | About |
 | :---: | :---: | :---: |
 | <img src="Docs/Screenshots/Menus/04.jpg" alt="USB Storage" width="280" /> | <img src="Docs/Screenshots/Menus/05.png" alt="Configuration" width="280" /> | <img src="Docs/Screenshots/Menus/06.png" alt="Appearance" width="280" /> |
+
 | Video Player | Video Player (Audio Tracks) | Video Player (Subtitles) |
 | :---: | :---: | :---: |
 | <img src="Docs/Screenshots/Player/01.jpg" alt="Video Player" width="280" /> | <img src="Docs/Screenshots/Player/02.jpg" alt="Player Controls" width="280" /> | <img src="Docs/Screenshots/Player/03.jpg" alt="Subtitles" width="280" /> |
 
 
-
 ## Key Features
 
 * **Multiple Media Sources:** Browse and play media from **Local Storage** (SD card), **Local Network** (saved SMB servers), and **USB Storage** (connected drives).
-* **Playback & Controls:** Powered by `libmpv` and `FFmpeg`, with full support for both controller navigation and touchscreen input, audio/subtitle track switching, playback speed cycling, screen lock, and a Switch status overlay (battery, Wi-Fi, and clock).
-* **Customizable Interface:** Switchable visual apparience.
+* **Playback & Controls:** Powered by `libmpv` and `FFmpeg`, with full support for both controller navigation and touchscreen input, audio/subtitle track switching, playback speed cycling, screen lock, and a Switch status overlay (battery, Wi-Fi, and clock). Set the startup audio track to **Default** or prefer a language from its metadata. Configure subtitles to stay off, use the first available track, or prefer a chosen language. Enable or disable **Resume Playback** in *Configuration > Playback* to save positions per video and choose whether to resume or start over. Choose what happens at the end of a video: play the next video, repeat the current one, pause on the final frame, or return to the browser.
+* **Customizable Interface:** Choose from a selection of visual themes.
 * **Modular Architecture:** Structured into dedicated areas for file browsing, per-section configuration (*Playback*, *Audio*, *Subtitles*, *Interface*), and shared UI drawing helpers.
 
 ---
@@ -70,7 +60,16 @@ Running in **Applet Mode** restricts available system memory, which can cause pl
 ## Roadmap & Upcoming Work
 
 * Expanding the **Playback**, **Audio**, and **Subtitles** configuration sections with dedicated options.
+* Adding screenshots/GIFs to showcase the interface and themes in this README.
 * Continuing UI polish and stability improvements across local, SMB, and USB playback.
+
+---
+
+## Known Issues
+
+- Crashes when playing videos via Samba (returns to the browser).
+- Program closes when a USB drive is removed while a video is playing.
+- Total crash when playing a large video in applet mode.
 
 ---
 
@@ -78,11 +77,10 @@ Running in **Applet Mode** restricts available system memory, which can cause pl
 
 Requires **devkitPro** (`devkitA64` / `libnx`) along with **SDL2**, **FFmpeg**, and **libmpv** libraries configured for Nintendo Switch.
 
+## Credits & Disclaimer
 
-## Credits
 Developer: K3yn.
 
-Technologies: devkitPro / libnx, SDL2, FFmpeg, and libmpv.
-
-## Disclainer
 XPLAYER is an independent homebrew project provided "as is", without warranties of functionality or compatibility across all files or setups.
+
+Technologies: devkitPro / libnx, SDL2, FFmpeg, and libmpv.
