@@ -19,7 +19,7 @@ A homebrew multimedia player for **Nintendo Switch**.
 
 | Video Player | Video Player (Audio Tracks) | Video Player (Subtitles) |
 | :---: | :---: | :---: |
-| <img src="Docs/Screenshots/Player/01.jpg" alt="Video Player" width="280" /> | <img src="Docs/Screenshots/Player/02.jpg" alt="Player Controls" width="280" /> | <img src="Docs/Screenshots/Player/03.jpg" alt="Subtitles" width="280" /> |
+| <img src="Docs/Screenshots/Player/01.jpg" alt="Video Player" width="280" /> | <img src="Docs/Screenshots/Player/02.jpg" alt="Subtitles" width="280" /> | <img src="Docs/Screenshots/Player/03.jpg" alt="Audio Tracks" width="280" /> |
 
 
 ## Key Features
