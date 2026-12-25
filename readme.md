@@ -74,7 +74,7 @@ Running in **Applet Mode** restricts available system memory, which can cause pl
 
 ## Building from Source
 
-Requires **devkitPro** (`devkitA64` / `libnx`) along with **SDL2**, **FFmpeg**, and **libmpv** libraries configured for Nintendo Switch.
+Requires devkitPro (devkitA64, libnx and Switch portlibs) with SDL2 / SDL2_ttf, FFmpeg, libmpv, libass, libplacebo, libsmb2, ntfs-3g, lwext4, freetype, harfbuzz, fribidi, libpng, libjpeg and graphics codecs/dependencies (EGL, GLESv2, glad, drm_nouveau, dav1d, …) configured for Nintendo Switch. libusbhsfs is bundled in libs/. Build with make -j4.
 
 ## Credits & Disclaimer
 
