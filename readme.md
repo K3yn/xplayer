@@ -7,6 +7,9 @@ A homebrew multimedia player for **Nintendo Switch**.
 
 > **Source version:** `Version 0.3.1`
 
+Developed with the assistance of AI tools for programming, troubleshooting, and debugging.
+The ideas, decisions, integration, and direction belong to its developer. AI is a development assistant, not a replacement for human creativity or oversight.
+
 ---
 
 | Main Menu | Menu Browser | Local Network |
@@ -26,7 +29,7 @@ A homebrew multimedia player for **Nintendo Switch**.
 
 * **Multiple Media Sources:** Browse and play media from **Local Storage** (SD card), **Local Network** (saved SMB servers), and **USB Storage** (connected drives).
 * **Playback & Controls:** Powered by `libmpv` and `FFmpeg`, with full support for both controller navigation and touchscreen input, audio/subtitle track switching, playback speed cycling, screen lock, and a Switch status overlay (battery, Wi-Fi, and clock). Set the startup audio track to **Default** or prefer a language from its metadata. Configure subtitles to stay off, use the first available track, or prefer a chosen language. Enable or disable **Resume Playback** in *Configuration > Playback* to save positions per video and choose whether to resume or start over. Choose what happens at the end of a video: play the next video, repeat the current one, pause on the final frame, or return to the browser.
-* **Customizable Interface:** Choose from a selection of visual themes.
+* **Customizable Interface:** Choose from nine visual themes, including Monochrome, Radioactive, and Paper & Ink.
 * **Modular Architecture:** Structured into dedicated areas for file browsing, per-section configuration (*Playback*, *Audio*, *Subtitles*, *Interface*), and shared UI drawing helpers.
 
 ---
