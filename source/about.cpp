@@ -100,7 +100,7 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
             return;
 
         // Navegación entre las pestañas y Exit.
-        if (buttonsDown & HidNpadButton_Left) {
+        if (buttonsDown & (HidNpadButton_Left | HidNpadButton_StickLLeft)) {
             if (exitSelected) {
                 exitSelected = false;
                 selectedTab = 2;
@@ -109,7 +109,7 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
             }
         }
 
-        if (buttonsDown & HidNpadButton_Right) {
+        if (buttonsDown & (HidNpadButton_Right | HidNpadButton_StickLRight)) {
             if (exitSelected) {
                 // Ya estamos en Exit.
             } else if (selectedTab < 2) {

@@ -331,24 +331,30 @@ void handleAudioConfigViewInput(bool focused, u64 buttonsDown,
     if (row < 0) {
         if (left) { gScrollY = 0; sidebarFocused = true; return; }
         if (down || up || right || (buttonsDown & HidNpadButton_A)) {
-            initialize(); gRowFocused[RowVolume] = true; ensureRowVisible(RowVolume, preset);
+            initialize();
+            int target = RowStartup;
+            if (target == RowLanguage && !isLanguageEnabled()) target = RowVolume;
+            gRowFocused[target] = true;
+            ensureRowVisible(target, preset);
         }
         return;
     }
     if (left || right) { stepRow(row, left ? -1 : 1); return; }
-    if (up && row > RowVolume) {
+    if (up && row > 0) {
         int target = row - 1;
-        if (target == RowLanguage && !isLanguageEnabled()) target = RowStartup;
-        gRowFocused[row] = false; commitDirty(); gRowFocused[target] = true; ensureRowVisible(target, preset); return;
+        if (target == RowLanguage && !isLanguageEnabled()) --target;
+        if (target >= 0) {
+            gRowFocused[row] = false; commitDirty(); gRowFocused[target] = true; ensureRowVisible(target, preset); return;
+        }
     }
     if (down && row < kRowCount - 1) {
         int target = row + 1;
-        if (!(target == RowLanguage && !isLanguageEnabled())) {
+        if (target == RowLanguage && !isLanguageEnabled()) ++target;
+        if (target < kRowCount) {
             gRowFocused[row] = false; commitDirty();
             gRowFocused[target] = true; ensureRowVisible(target, preset);
             return;
         }
-        // si la siguiente es la última y está deshabilitada, cae al commit de abajo
     }
     if (down || (buttonsDown & HidNpadButton_A)) { gRowFocused[row] = false; commitDirty(); }
 }
