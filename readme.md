@@ -18,7 +18,7 @@ The ideas, decisions, integration, and direction belong to its developer. AI is 
 
 | USB Storage | Configuration | About |
 | :---: | :---: | :---: |
-| <img src="Docs/Screenshots/Menus/04.jpg" alt="USB Storage" width="280" /> | <img src="Docs/Screenshots/Menus/05.png" alt="Configuration" width="280" /> | <img src="Docs/Screenshots/Menus/06.png" alt="About" width="280" /> |
+| <img src="Docs/Screenshots/Menus/04.jpg" alt="USB Storage" width="280" /> | <img src="Docs/Screenshots/Menus/05.jpg" alt="Configuration" width="280" /> | <img src="Docs/Screenshots/Menus/06.jpg" alt="About" width="280" /> |
 
 | Video Player | Video Player (Audio Tracks) | Video Player (Subtitles) |
 | :---: | :---: | :---: |
