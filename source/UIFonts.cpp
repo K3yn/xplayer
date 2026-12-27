@@ -8,8 +8,8 @@
 
 namespace {
 
-constexpr const char* kDefaultFontPath = "romfs:/resources/fonts/Roboto-Black.ttf";
-constexpr const char* kDefaultBoldFontPath = "romfs:/resources/fonts/BodoniXT.ttf";
+constexpr const char* kDefaultFontPath = "romfs:/resources/fonts/Roboto-Regular.ttf";
+constexpr const char* kDefaultBoldFontPath = "romfs:/resources/fonts/Roboto-Bold.ttf";
 
 struct FontCacheKey {
     std::string path;
@@ -32,6 +32,7 @@ struct FontCacheKeyHash {
 };
 
 std::string g_activeFontPath = kDefaultFontPath;
+std::string g_activeBoldFontPath;
 std::unordered_map<FontCacheKey, TTF_Font*, FontCacheKeyHash> g_fontCache;
 
 struct CachedLabel {
@@ -60,11 +61,17 @@ std::string resolveFontPath(const char* requestedPath, bool bold) {
         return std::string(requestedPath);
     }
 
+    if (bold) {
+        if (!g_activeBoldFontPath.empty())
+            return g_activeBoldFontPath;
+        return std::string(kDefaultBoldFontPath);
+    }
+
     if (!g_activeFontPath.empty()) {
         return g_activeFontPath;
     }
 
-    return bold ? std::string(kDefaultBoldFontPath) : std::string(kDefaultFontPath);
+    return std::string(kDefaultFontPath);
 }
 
 TTF_Font* openFontWithFallback(const std::string& path, int size) {
@@ -150,6 +157,26 @@ bool setActiveUIFont(const char* fontPath) {
 
 const std::string& getActiveUIFont() {
     return g_activeFontPath;
+}
+
+bool setActiveBoldUIFont(const char* fontPath) {
+    if (!fontPath || fontPath[0] == '\0') {
+        g_activeBoldFontPath.clear();
+        return true;
+    }
+
+    TTF_Font* testFont = openFontWithFallback(std::string(fontPath), 20);
+    if (!testFont) {
+        return false;
+    }
+    TTF_CloseFont(testFont);
+
+    g_activeBoldFontPath = std::string(fontPath);
+    return true;
+}
+
+const std::string& getActiveBoldUIFont() {
+    return g_activeBoldFontPath;
 }
 
 void drawUITextStyled(

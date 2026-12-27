@@ -1,5 +1,6 @@
 #include "Audio.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
+#include "Config/PlaybackConfig.h"
 
 #include <SDL2/SDL.h>
 #include <stdint.h>
@@ -252,11 +253,15 @@ void applyMpvAudioVolume(
         previousVolume = -1.0;
     }
 
+    const double maxVol = static_cast<double>(playbackAudioMaxVolume());
+    mpv_set_property(mpv, "volume-max", MPV_FORMAT_DOUBLE, (void*)&maxVol);
+
+    const double maxLevel = maxVol / 100.0;
     double volumeValue =
         std::clamp(
             playback.muted ? 0.0 : static_cast<double>(playback.volumeLevel),
             0.0,
-            1.0
+            maxLevel
         ) * 100.0;
 
     if (std::fabs(volumeValue - previousVolume) <= 0.01)

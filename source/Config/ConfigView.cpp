@@ -8,10 +8,12 @@
 #include "Config/ConfigView.h"
 #include "Config/InterfaceConfig.h"
 #include "Config/InterfaceConfigView.h"
+#include "Config/SettingsContentClip.h"
+#include "Config/SettingsTouchScroll.h"
 #include "Config/PlaybackConfigView.h"
 #include "Config/AudioConfigView.h"
 #include "Config/SubtitlesConfigView.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 #include "UIFonts.h"
 #include "XPlayerStyle.h"
 #include "XPlayerUIDraw.h"
@@ -19,13 +21,20 @@
 
 namespace {
 
-constexpr int kSectionTitleX = 330;
+constexpr int kSectionTitleX = 288;
 
-constexpr int kConfigSidebarX = 48;
-constexpr int kConfigSidebarY = 93;
-constexpr int kConfigSidebarW = 246;
-constexpr int kConfigSidebarH = 575;
-constexpr int kConfigSidebarExitMargin = 14;
+constexpr int kConfigSidebarX = 16;
+constexpr int kConfigSidebarY = 94;
+constexpr int kConfigSidebarW = 243;
+constexpr int kConfigSidebarH = 610;
+constexpr int kConfigSidebarExitMargin = 20;
+
+constexpr int kContentRectX = 261;
+constexpr int kContentRectY = 94;
+constexpr int kContentRectW = 1003;
+constexpr int kContentRectH = 610;
+
+SettingsTouchScroll::State gSettingsContentScrollState;
 
 bool pointInConfigRect(float x, float y, const SDL_Rect& rect) {
     return x >= static_cast<float>(rect.x) &&
@@ -35,8 +44,7 @@ bool pointInConfigRect(float x, float y, const SDL_Rect& rect) {
 }
 
 SDL_Rect getSidebarExitButtonRect(int sizePreset) {
-    const int unit = scaledInterfaceFontSize(13, sizePreset, 14, 20);
-    const int side = unit + 15;
+    const int side = interfaceFontSizeForPreset(sizePreset, 42, 44, 46);
 
     return {
         kConfigSidebarX + kConfigSidebarW - side - kConfigSidebarExitMargin,
@@ -50,6 +58,7 @@ void drawSidebarExitButton(SDL_Renderer* renderer,
                            const SDL_Rect& rect,
                            bool focused,
                            const SDL_Color& color) {
+    (void)color;
     if (!renderer || rect.w <= 0 || rect.h <= 0) {
         return;
     }
@@ -163,7 +172,7 @@ void drawScaledSidebarGuide(SDL_Renderer* renderer,
         return;
     }
 
-    const int armLen = std::clamp(guideFontSize - 1, 10, 19);
+    const int armLen = std::clamp(guideFontSize - 1, 10, 22);
     const int armThick = std::clamp(guideFontSize / 2 + 1, 6, 12);
     const int dpadCenterX = originX + armLen;
     const int dpadCenterY = originY - std::max(22, armLen + guideFontSize + 8);
@@ -192,7 +201,7 @@ void drawScaledSidebarGuide(SDL_Renderer* renderer,
                            theme.accentRed.g, theme.accentRed.b, 255);
     SDL_RenderDrawRect(renderer, &horizArm);
 
-    const int arrowSize = std::clamp(guideFontSize - 1, 10, 17);
+    const int arrowSize = std::clamp(guideFontSize - 1, 10, 22);
     const int dpadHintX = dpadCenterX + armLen + 7;
     const int lineGap = std::max(18, guideFontSize + 5);
     const int topRowY = dpadCenterY - lineGap;
@@ -251,6 +260,49 @@ void drawScaledSidebarGuide(SDL_Renderer* renderer,
                      UITextAlign::Left, -1);
 }
 
+struct ConfigFontCacheEntry {
+    std::string path;
+    int size = 0;
+    TTF_Font* font = nullptr;
+};
+
+static std::vector<ConfigFontCacheEntry> g_configFontCache;
+
+static TTF_Font* getConfigCachedFont(const std::string& path, int fontSize) {
+    if (path.empty() || fontSize <= 0) return nullptr;
+    for (auto& e : g_configFontCache) {
+        if (e.size == fontSize && e.path == path) return e.font;
+    }
+    TTF_Font* font = TTF_OpenFont(path.c_str(), fontSize);
+    g_configFontCache.push_back({path, fontSize, font});
+    return font;
+}
+
+int estimateHelpTextWidth(const char* text, const char* fontPathPtr, int fontSize) {
+    if (!text || !text[0] || fontSize <= 0) {
+        return 0;
+    }
+    const std::string resolved = (fontPathPtr && fontPathPtr[0] != '\0')
+        ? std::string(fontPathPtr)
+        : getActiveUIFont();
+    if (!resolved.empty()) {
+        TTF_Font* font = getConfigCachedFont(resolved, fontSize);
+        if (font) {
+            int w = 0;
+            int h = 0;
+            const int rc = TTF_SizeUTF8(font, text, &w, &h);
+            if (rc == 0 && w >= 0) {
+                return w;
+            }
+        }
+    }
+    int len = 0;
+    while (text[len] != '\0') {
+        ++len;
+    }
+    return len * std::max(8, (fontSize * 10) / 16);
+}
+
 } // namespace
 
 void showConfig(SDL_Renderer* renderer, PadState& pad) {
@@ -287,18 +339,20 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
         return getSidebarExitButtonRect(activeConfigFontSizePreset());
     };
 
-    constexpr int itemX = 60;
+    constexpr int itemX = 31;
     constexpr int itemYStart = 165;
-    constexpr int itemW = 222;
+    constexpr int itemW = 212;
     constexpr int itemH = 56;
     constexpr int itemGap = 8;
 
-    constexpr int contentRectX = 306;
-    constexpr int contentRectY = 93;
-    constexpr int contentRectW = 924;
-    constexpr int contentRectH = 575;
+    int lastTouchScrollCategory = -1;
 
     while (appletMainLoop()) {
+        refreshInterfaceConfigIfFileChanged();
+        if (lastTouchScrollCategory != selectedCategory) {
+            SettingsTouchScroll::reset(gSettingsContentScrollState);
+            lastTouchScrollCategory = selectedCategory;
+        }
         padUpdate(&pad);
         const u64 buttons = padGetButtons(&pad);
         const u64 buttonsDown = buttons & ~previousButtons;
@@ -310,6 +364,20 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
             }
             if (selectedCategory == 0) {
                 if (playbackConfigViewHandleBack()) {
+                    sidebarFocused = true;
+                    sidebarExitFocused = false;
+                }
+                continue;
+            }
+            if (selectedCategory == 1) {
+                if (audioConfigViewHandleBack()) {
+                    sidebarFocused = true;
+                    sidebarExitFocused = false;
+                }
+                continue;
+            }
+            if (selectedCategory == 2) {
+                if (subtitlesConfigViewHandleBack()) {
                     sidebarFocused = true;
                     sidebarExitFocused = false;
                 }
@@ -445,16 +513,74 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
                                                     sidebarFocused);
                 }
 
+                // Playback, Audio y Subtitles: arrastre táctil igual que Interface.
+                if (selectedCategory <= 2) {
+                    const bool isDown =
+                        event.type == SDL_FINGERDOWN ||
+                        (event.type == SDL_MOUSEBUTTONDOWN &&
+                         event.button.button == SDL_BUTTON_LEFT);
+                    const bool isMotion =
+                        event.type == SDL_FINGERMOTION ||
+                        event.type == SDL_MOUSEMOTION;
+                    const bool isUp =
+                        event.type == SDL_FINGERUP ||
+                        (event.type == SDL_MOUSEBUTTONUP &&
+                         event.button.button == SDL_BUTTON_LEFT);
+
+                    if (isDown) {
+                        float x = 0.0f;
+                        float y = 0.0f;
+                        SettingsTouchScroll::begin(gSettingsContentScrollState,
+                                                   event, renderW, renderH,
+                                                   SettingsLayout::kContentClip,
+                                                   x, y);
+                    } else if (isMotion) {
+                        int scrollY = 0;
+                        int maxScrollY = 0;
+                        switch (selectedCategory) {
+                            case 0:
+                                scrollY = playbackConfigViewScrollY();
+                                maxScrollY = playbackConfigViewMaxScrollY();
+                                break;
+                            case 1:
+                                scrollY = audioConfigViewScrollY();
+                                maxScrollY = audioConfigViewMaxScrollY();
+                                break;
+                            case 2:
+                                scrollY = subtitlesConfigViewScrollY();
+                                maxScrollY = subtitlesConfigViewMaxScrollY();
+                                break;
+                        }
+                        SettingsTouchScroll::move(gSettingsContentScrollState,
+                                                  event, renderW, renderH,
+                                                  scrollY, maxScrollY);
+                        switch (selectedCategory) {
+                            case 0:
+                                playbackConfigViewSetScrollY(scrollY);
+                                break;
+                            case 1:
+                                audioConfigViewSetScrollY(scrollY);
+                                break;
+                            case 2:
+                                subtitlesConfigViewSetScrollY(scrollY);
+                                break;
+                        }
+                    } else if (isUp) {
+                        SettingsTouchScroll::end(gSettingsContentScrollState,
+                                                 event);
+                    }
+                }
+
                 if (touchDown) {
                     const bool inSidebarRect = pointInConfigRect(
                         touchX, touchY,
                         {kConfigSidebarX, kConfigSidebarY,
                          kConfigSidebarW, kConfigSidebarH});
                     const bool inContentRect =
-                        touchX >= contentRectX &&
-                        touchX <= contentRectX + contentRectW &&
-                        touchY >= contentRectY &&
-                        touchY <= contentRectY + contentRectH;
+                        touchX >= kContentRectX &&
+                        touchX <= kContentRectX + kContentRectW &&
+                        touchY >= kContentRectY &&
+                        touchY <= kContentRectY + kContentRectH;
 
                     if (inSidebarRect) {
                         bool hitCategoryItem = false;
@@ -506,13 +632,11 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
 
         const int activeSizePreset = activeConfigFontSizePreset();
 
-        const int headerFontSize = scaledInterfaceFontSize(40, activeSizePreset, 38, 49);
-        const int categoryFontSize = (activeSizePreset == InterfaceFontSizeSmall) ? 24
-                                     : (activeSizePreset == InterfaceFontSizeLarge) ? 32
-                                     : 28;
-        const int sectionTitleFontSize = scaledInterfaceFontSize(35, activeSizePreset, 34, 44);
-        const int guideFontSize = scaledInterfaceFontSize(11, activeSizePreset, 11, 18);
-        const int helpFontSize = scaledInterfaceFontSize(17, activeSizePreset, 17, 25);
+        const int headerFontSize = interfaceFontSizeForPreset(activeSizePreset, 50, 54, 58);
+        const int categoryFontSize = interfaceFontSizeForPreset(activeSizePreset, 32, 36, 40);
+        const int sectionTitleFontSize = interfaceFontSizeForPreset(activeSizePreset, 48, 52, 56);
+        const int guideFontSize = interfaceFontSizeForPreset(activeSizePreset, 16, 20, 24);
+        const int helpFontSize = interfaceFontSizeForPreset(activeSizePreset, 20, 22, 24);
 
         const std::string& activeFontPath = getActiveUIFont();
         const char* fontPathPtr = activeFontPath.empty() ? nullptr : activeFontPath.c_str();
@@ -521,14 +645,13 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
         const SDL_Color textColor = {235, 240, 248, 255};
         const SDL_Color mutedColor = {155, 170, 190, 255};
         const SDL_Color accentColor = theme.accentBlue;
-        drawUITextStyled(renderer, "CONFIGURATION", fontPathPtr, 48, 28, headerFontSize,
+        drawUITextStyled(renderer, "SETTINGS", fontPathPtr, 48, 18, headerFontSize,
                          titleColor, true, UITextAlign::Left, -1);
 
         const SDL_Rect sidebarRect = {
             kConfigSidebarX, kConfigSidebarY, kConfigSidebarW, kConfigSidebarH
         };
-        SDL_SetRenderDrawColor(renderer, 24, 32, 48, 255);
-        SDL_RenderFillRect(renderer, &sidebarRect);
+        drawInterfacePanelFill(renderer, sidebarRect, 24, 32, 48);
         if (sidebarFocused) {
             drawXPlayerActiveFrame(renderer, sidebarRect);
         } else {
@@ -577,19 +700,20 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
         }
 
         const SDL_Color hintText = {175, 190, 210, 255};
-        drawScaledSidebarGuide(renderer, itemX + 8, 594, guideFontSize,
+        const SDL_Rect exitRect = sidebarExitButtonRect();
+        const int guideOriginY = std::min(622 - (guideFontSize - 11), exitRect.y - 16) + 24;
+        drawScaledSidebarGuide(renderer, itemX, guideOriginY, guideFontSize,
                                fontPathPtr, theme, textColor, hintText);
 
         const bool exitButtonFocused = sidebarFocused && sidebarExitFocused;
-        drawSidebarExitButton(renderer, sidebarExitButtonRect(),
+        drawSidebarExitButton(renderer, exitRect,
                               exitButtonFocused,
                               exitButtonFocused ? textColor : mutedColor);
 
         const SDL_Rect contentRect = {
-            contentRectX, contentRectY, contentRectW, contentRectH
+            kContentRectX, kContentRectY, kContentRectW, kContentRectH
         };
-        SDL_SetRenderDrawColor(renderer, 24, 32, 48, 255);
-        SDL_RenderFillRect(renderer, &contentRect);
+        drawInterfacePanelFill(renderer, contentRect, 24, 32, 48);
         if (sidebarFocused) {
             drawXPlayerBrowserFrame(renderer, contentRect);
         } else {
@@ -599,10 +723,10 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
         const SDL_Rect sectionTitleClip = {
             kSectionTitleX,
             108,
-            std::max(1, (contentRectX + contentRectW - 24) - kSectionTitleX),
-            std::max(1, 162 - 108)
+            std::max(1, (kContentRectX + kContentRectW - 24) - kSectionTitleX),
+            std::max(1, 172 - 108)
         };
-        SDL_Rect prevClip;
+        SDL_Rect prevClip = {};
         const SDL_bool hadClip = SDL_RenderIsClipEnabled(renderer);
         SDL_RenderGetClipRect(renderer, &prevClip);
         SDL_RenderSetClipRect(renderer, &sectionTitleClip);
@@ -628,12 +752,44 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
 
         const SDL_Rect headingRule = {
             kSectionTitleX,
-            165,
-            (contentRectX + contentRectW - 40) - kSectionTitleX,
-            3
+            SettingsLayout::kHeadingRuleY,
+            (kContentRectX + kContentRectW - 40) - kSectionTitleX,
+            SettingsLayout::kHeadingRuleH
         };
         drawXPlayerGradientRect(renderer, headingRule,
                                 theme.accentBlue, theme.accentRed);
+
+        const char* contentHelp = sidebarFocused
+            ? ""
+            : "Up/Down: Navigate   -   Left/B: Sidebar";
+        const int helpCenterX = kContentRectX + kContentRectW / 2;
+        const int helpTextY = 665;
+        const int helpTextW = estimateHelpTextWidth(contentHelp, fontPathPtr, helpFontSize);
+        const int bandPadX = 20;
+        const int maxBandW = std::max(1, kContentRectW - 24);
+        const int bandW = (helpTextW > 0)
+            ? std::clamp(helpTextW + bandPadX * 2, 1, maxBandW)
+            : 1;
+        const int bandTopY = helpTextY - 2;
+        const int bandH = std::max(1, helpFontSize + 6);
+
+        const SDL_Rect helpClip = {
+            helpCenterX - bandW / 2,
+            bandTopY,
+            bandW,
+            bandH
+        };
+
+        const int scrollClipTop = SettingsLayout::kContentClipTop;
+        const SDL_Rect scrollBodyClip = {
+            SettingsLayout::kContentClip.x,
+            scrollClipTop,
+            SettingsLayout::kContentClip.w,
+            std::max(1, SettingsLayout::kContentClipBottom - scrollClipTop)
+        };
+
+        SDL_RenderGetClipRect(renderer, &prevClip);
+        SDL_RenderSetClipRect(renderer, &scrollBodyClip);
 
         const bool contentFocused = !sidebarFocused;
         switch (selectedCategory) {
@@ -656,30 +812,24 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
                 break;
         }
 
-        const char* contentHelp = sidebarFocused
-            ? ""
-            : selectedCategory == 0
-                ? "LEFT / RIGHT: DELAY   -   B: BACK TO SECTIONS"
-                : selectedCategory == 3
-                    ? interfaceState.focusOnFontSizeSection
-                        ? ""
-                        : interfaceState.focusOnFontSection
-                            ? ""
-                            : ""
-              : "UP / DOWN: CHANGE   -   LEFT / B: SECTIONS";
-        const int helpCenterX = contentRectX + contentRectW / 2;
-        const int helpTextY = 636 - (helpFontSize - 17);
-        const SDL_Rect helpClip = {
-            contentRectX + 16,
-            helpTextY - 2,
-            std::max(1, contentRectW - 32),
-            std::max(1, helpFontSize + 8)
-        };
+        if (hadClip) {
+            SDL_RenderSetClipRect(renderer, &prevClip);
+        } else {
+            SDL_RenderSetClipRect(renderer, nullptr);
+        }
 
         SDL_RenderGetClipRect(renderer, &prevClip);
         SDL_RenderSetClipRect(renderer, &helpClip);
+        if (helpTextW > 0) {
+            SDL_BlendMode prevBlend = SDL_BLENDMODE_NONE;
+            SDL_GetRenderDrawBlendMode(renderer, &prevBlend);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 24, 32, 48, 210);
+            SDL_RenderFillRect(renderer, &helpClip);
+            SDL_SetRenderDrawBlendMode(renderer, prevBlend);
+        }
         drawUITextStyled(renderer, contentHelp, fontPathPtr, helpCenterX, helpTextY,
-                         helpFontSize, hintText, false, UITextAlign::CenterAtX,
+                         helpFontSize, {235, 240, 248, 255}, false, UITextAlign::CenterAtX,
                          helpCenterX);
         if (hadClip) {
             SDL_RenderSetClipRect(renderer, &prevClip);
@@ -687,7 +837,7 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
             SDL_RenderSetClipRect(renderer, nullptr);
         }
 
-        drawXPlayerBrowserFrame(renderer, {24, 16, 1232, 688}, 5);
+        drawXPlayerBrowserFrame(renderer, {8, 8, 1264, 704}, 5);
 
         SDL_RenderPresent(renderer);
         SDL_Delay(16);

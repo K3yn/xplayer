@@ -16,9 +16,14 @@ void handleAudioConfigViewTouch(float touchX,
                                 float touchY,
                                 bool& sidebarFocused);
 
+int audioConfigViewScrollY();
+int audioConfigViewMaxScrollY();
+void audioConfigViewSetScrollY(int targetY);
+
 void drawAudioConfigViewContent(SDL_Renderer* renderer,
                                 bool focused,
                                 const SDL_Color& textColor,
                                 const SDL_Color& mutedColor);
+bool audioConfigViewHandleBack();
 
 #endif

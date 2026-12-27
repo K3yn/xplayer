@@ -1,7 +1,8 @@
 #include "FileBrowser/BrowserView.h"
 
 #include "FileBrowser/BrowserSession.h"
-#include "DebugMsgs.h"
+#include "FileBrowser/BrowserCommon.h"
+#include "DebugSupport.h"
 #include "InterfaceConfig.h"
 #include "XPlayerStyle.h"
 #include "XPlayerUIDraw.h"
@@ -34,28 +35,76 @@ struct BrowserFontCacheEntry {
     TTF_Font* font;
 };
 
+constexpr int kBrowserContentX = 307;
+constexpr int kBrowserContentW = 930;
+constexpr int kBrowserContentRight = kBrowserContentX + kBrowserContentW;
+
 constexpr BrowserTableColumns kBrowserTableCols = {
-    350, 362, 383, 902, 1045, 1055, 1204
+    307, 320, 342, 940, 1090, 1016, 1227
 };
 
-constexpr const char* kBrowserFallbackFontPath = "romfs:/resources/fonts/Roboto-Black.ttf";
+constexpr const char* kBrowserFallbackFontPath = "romfs:/resources/fonts/Roboto-Regular.ttf";
 constexpr SDL_Rect kDeleteModalRect = { 340, 240, 600, 210 };
-constexpr SDL_Rect kSambaGridClipRect = { 330, 228, 895, 418 };
-constexpr int kSambaServerCardW = 280;
-constexpr int kSambaServerCardH = 155;
-constexpr int kSambaServerCardColStep = 297;
-constexpr int kSambaServerCardRowStep = 172;
+constexpr SDL_Rect kSambaGridClipRect = { kBrowserContentX, 232, kBrowserContentW, 414 };
 constexpr int kSambaServerDrawSlots = 9;
-constexpr int kBrowserSubtitleX = 346;
-constexpr int kBrowserSubtitleStartY = 150;
-constexpr int kBrowserSubtitleMaxRightX = 1208;
-constexpr int kBrowserSidebarExitMargin = 12;
+
+static const SDL_Rect sourcePanelRect = { 16, 94, 266, 610 };
+static const SDL_Rect localSourceRect = { 31, 211, 235, 86 };
+static const SDL_Rect networkSourceRect = { 31, 307, 235, 86 };
+static const SDL_Rect usbSourceRect = { 31, 403, 235, 86 };
+
+inline int sambaCardW(int presetIndex) {
+    if (presetIndex == InterfaceFontSizeSmall) return 270;
+    if (presetIndex == InterfaceFontSizeLarge) return 300;
+    return 285;
+}
+inline int sambaCardH(int presetIndex) {
+    if (presetIndex == InterfaceFontSizeSmall) return 120;
+    if (presetIndex == InterfaceFontSizeLarge) return 142;
+    return 130;
+}
+inline int sambaCardColStep(int presetIndex) { return sambaCardW(presetIndex) + 15; }
+inline int sambaCardRowStep(int presetIndex) { return sambaCardH(presetIndex) + 15; }
+
+struct BrowserListLayout {
+    int visibleItems = 0;
+    int itemHeight = 0;
+    int listStartY = 0;
+    int btnX = 0;
+    int btnWidth = 0;
+    SDL_Rect gridClipRect = {0, 0, 0, 0};
+};
+
+static BrowserListLayout makeBrowserListLayout(bool grid, int shiftY, int interfaceFontPreset) {
+    BrowserListLayout l;
+    l.visibleItems = grid ? kSambaServerDrawSlots : 7;
+    l.itemHeight = grid ? sambaCardRowStep(interfaceFontPreset) : 60;
+    l.listStartY = (grid ? 236 : 246) + shiftY;
+    l.btnX = kBrowserContentX;
+    l.btnWidth = kBrowserContentW;
+    l.gridClipRect = {
+        kSambaGridClipRect.x,
+        kSambaGridClipRect.y + shiftY,
+        kSambaGridClipRect.w,
+        std::max(1, kSambaGridClipRect.h - shiftY)
+    };
+    return l;
+}
+constexpr int kBrowserPanelX = 284;
+constexpr int kBrowserPanelY = 94;
+constexpr int kBrowserPanelW = 980;
+constexpr int kBrowserPanelH = 610;
+constexpr int kBrowserSubtitleCenterX = kBrowserPanelX + kBrowserPanelW / 2;
+constexpr int kBrowserSubtitleX = kBrowserContentX;
+constexpr int kBrowserSubtitleStartY = 158;
+constexpr int kBrowserSubtitleMaxRightX = kBrowserContentRight - 23;
+constexpr int kBrowserExplanationPadX = 20;
+constexpr int kBrowserSidebarExitMargin = 20;
 
 static bool gSourceExitFocused = false;
 
 static SDL_Rect getBrowserSidebarExitRect(const SDL_Rect& sourcePanelRect, int sizePreset) {
-    const int unit = scaledInterfaceFontSize(13, sizePreset, 14, 20);
-    const int side = unit + 15;
+    const int side = interfaceFontSizeForPreset(sizePreset, 42, 44, 46);
 
     return {
         sourcePanelRect.x + sourcePanelRect.w - side - kBrowserSidebarExitMargin,
@@ -405,18 +454,14 @@ static std::string formatBrowserSizeText(const std::string& rawSize) {
 static int selectPresetFontSize(int preset, int smallSize, int mediumSize, int largeSize) {
     switch (preset) {
         case InterfaceFontSizeSmall: return smallSize;
-        case InterfaceFontSizeLarge: return largeSize;
+        case InterfaceFontSizeLarge:  return largeSize;
         case InterfaceFontSizeMedium:
         default: return mediumSize;
     }
 }
 
-static int browserAppTitleFontSize(int preset) {
-    return selectPresetFontSize(preset, 40, 42, 44);
-}
-
 static int browserSectionTitleFontSize(int preset) {
-    return selectPresetFontSize(preset, 36, 38, 40);
+    return selectPresetFontSize(preset, 40, 44, 48);
 }
 
 static int sambaAddPlusFontSize(int preset) {
@@ -432,7 +477,7 @@ static int browserTableRowFontSize(int preset) {
 }
 
 static int sourceCardTitleFontSize(int preset) {
-    return selectPresetFontSize(preset, 20, 22, 24);
+    return selectPresetFontSize(preset, 28, 32, 36);
 }
 
 static int deleteModalActionFontSize(int preset) {
@@ -464,7 +509,7 @@ static int browserTableHeaderFontSize(int preset) {
 }
 
 static int sambaServerNameFontSize(int preset) {
-    return selectPresetFontSize(preset, 18, 20, 22);
+    return selectPresetFontSize(preset, 22, 26, 30);
 }
 
 static int browserHelpFontSize(int preset) {
@@ -476,23 +521,15 @@ static int browserPreviewErrorFontSize(int preset) {
 }
 
 static int sourceCardSubFontSize(int preset) {
-    return selectPresetFontSize(preset, 14, 16, 18);
+    return selectPresetFontSize(preset, 16, 18, 20);
 }
 
 static int sambaCardBodyFontSize(int preset) {
-    return selectPresetFontSize(preset, 14, 16, 18);
-}
-
-static int sambaCardButtonFontSize(int preset) {
-    return selectPresetFontSize(preset, 12, 14, 16);
+    return selectPresetFontSize(preset, 16, 20, 24);
 }
 
 static int browserGuideFontSize(int preset) {
-    return selectPresetFontSize(preset, 14, 16, 18);
-}
-
-static int browserGuideBadgeLetterFontSize(int preset) {
-    return selectPresetFontSize(preset, 10, 11, 12);
+    return selectPresetFontSize(preset, 14, 18, 22);
 }
 
 static size_t sambaServerNameMaxChars(int preset) {
@@ -628,7 +665,6 @@ static void drawBrowserSidebarGuide(SDL_Renderer* renderer,
                                     int originX,
                                     int originY,
                                     int guideFontSize,
-                                    int letterSize,
                                     const char* fontPathPtr,
                                     const XPlayerThemePalette& theme,
                                     const SDL_Color& textColor,
@@ -636,7 +672,7 @@ static void drawBrowserSidebarGuide(SDL_Renderer* renderer,
     if (!renderer)
         return;
 
-    const int armLen = std::clamp(guideFontSize - 1, 10, 19);
+    const int armLen = std::clamp(guideFontSize - 1, 10, 22);
     const int armThick = std::clamp(guideFontSize / 2 + 1, 6, 12);
     const int dpadCenterX = originX + armLen;
     const int dpadCenterY = originY - std::max(22, armLen + guideFontSize + 8);
@@ -659,7 +695,7 @@ static void drawBrowserSidebarGuide(SDL_Renderer* renderer,
                            theme.accentRed.b, 255);
     SDL_RenderDrawRect(renderer, &horizArm);
 
-    const int arrowSize = std::clamp(guideFontSize - 1, 10, 17);
+    const int arrowSize = std::clamp(guideFontSize - 1, 10, 22);
     const int dpadHintX = dpadCenterX + armLen + 7;
     const int lineGap = std::max(18, guideFontSize + 5);
     const int topRowY = dpadCenterY - lineGap;
@@ -690,6 +726,7 @@ static void drawBrowserSidebarGuide(SDL_Renderer* renderer,
                            theme.accentBlue.g, theme.accentBlue.b, 255);
     drawCircleOutline(renderer, btnCenterX, btnACenterY, btnRadius, 2);
 
+    const int letterSize = std::max(9, btnRadius + 1);
     drawUITextStyled(renderer, "A", fontPathPtr,
                      btnCenterX - letterSize / 3,
                      btnACenterY - letterSize / 2 - 1,
@@ -725,18 +762,18 @@ static void drawBrowserTableHeader(SDL_Renderer* renderer,
                                    const XPlayerThemePalette& theme,
                                    const char* previewMessage,
                                    const char* fontPathPtr) {
-    const int headerY = (gridPage ? 200 : 180) + shiftY;
+    const int headerY = (gridPage ? 204 : 196) + shiftY;
     const int headerFontSize = browserTableHeaderFontSize(sizePreset);
     const int previewFontSize = browserPreviewErrorFontSize(sizePreset);
 
     if (gridPage) {
-        drawUIText(renderer, "SAVED SERVERS", kBrowserTableCols.nameX, headerY,
+        drawUIText(renderer, "SAVED SERVERS", kBrowserSubtitleX, headerY,
                    headerFontSize, theme.accentBlue, true);
         return;
     }
 
     const bool usbDevicesPage = std::string(detailHeader) == "FS";
-    const int effectiveHeaderY = usbDevicesPage ? headerY + 20 : headerY;
+    const int effectiveHeaderY = usbDevicesPage ? headerY - 2 : headerY;
     const char* nameHeader = usbDevicesPage ? "DEVICE" : "NAME";
 
     drawUIText(renderer, nameHeader, kBrowserTableCols.nameX, effectiveHeaderY,
@@ -752,8 +789,19 @@ static void drawBrowserTableHeader(SDL_Renderer* renderer,
                      theme.accentBlue, true, UITextAlign::Right,
                      kBrowserTableCols.detailColEndX);
 
+    const int headerRuleY = effectiveHeaderY + headerFontSize + 6;
+    const SDL_Rect headerRule = {
+        kBrowserTableCols.nameX,
+        headerRuleY,
+        kBrowserTableCols.detailColEndX - kBrowserTableCols.nameX,
+        2
+    };
+    SDL_SetRenderDrawColor(renderer, theme.accentBlue.r, theme.accentBlue.g,
+                           theme.accentBlue.b, 255);
+    SDL_RenderFillRect(renderer, &headerRule);
+
     if (!usbDevicesPage && previewMessage && previewMessage[0] != '\0') {
-        drawUIText(renderer, previewMessage, 601, headerY, previewFontSize,
+        drawUIText(renderer, previewMessage, 599, headerY, previewFontSize,
                    {255, 145, 120, 255}, false);
     }
 }
@@ -830,6 +878,51 @@ static void drawBrowserTableRow(SDL_Renderer* renderer,
                      kBrowserTableCols.detailColEndX);
 }
 
+static void drawBrowserExplanationPanel(SDL_Renderer* renderer,
+                                        const std::vector<std::string>& lines,
+                                        int centerX,
+                                        int topY,
+                                        int fontSize,
+                                        int lineStep,
+                                        const char* fontPathPtr,
+                                        const SDL_Color& textColor) {
+    if (lines.empty())
+        return;
+
+    int widestLine = 0;
+    for (const std::string& line : lines) {
+        widestLine = std::max(
+            widestLine, measureBrowserTextWidth(line, fontPathPtr, fontSize));
+    }
+
+    const int bandW = std::clamp(
+        widestLine + kBrowserExplanationPadX * 2, 1, kBrowserPanelW - 40);
+    const int bandH = static_cast<int>(lines.size()) * lineStep + 2;
+    const SDL_Rect band = {centerX - bandW / 2, topY - 2, bandW, bandH};
+
+    SDL_BlendMode prevBlend = SDL_BLENDMODE_NONE;
+    SDL_GetRenderDrawBlendMode(renderer, &prevBlend);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 24, 32, 48, 210);
+    SDL_RenderFillRect(renderer, &band);
+    SDL_SetRenderDrawBlendMode(renderer, prevBlend);
+
+    SDL_Rect prevClip = {};
+    const SDL_bool hadClip = SDL_RenderIsClipEnabled(renderer);
+    SDL_RenderGetClipRect(renderer, &prevClip);
+    SDL_RenderSetClipRect(renderer, &band);
+    for (size_t idx = 0; idx < lines.size(); ++idx) {
+        drawUITextStyled(renderer, lines[idx].c_str(), fontPathPtr,
+                         centerX, topY + static_cast<int>(idx) * lineStep,
+                         fontSize, textColor, false,
+                         UITextAlign::CenterAtX, -1);
+    }
+    if (hadClip)
+        SDL_RenderSetClipRect(renderer, &prevClip);
+    else
+        SDL_RenderSetClipRect(renderer, nullptr);
+}
+
 static void drawGeneralBrowserFrame(SDL_Renderer* renderer,
                                     const SDL_Rect& sourcePanelRect,
                                     const SDL_Rect& localSourceRect,
@@ -849,25 +942,22 @@ static void drawGeneralBrowserFrame(SDL_Renderer* renderer,
     drawXPlayerBackdrop(renderer, 1280, 720);
     const XPlayerThemePalette& theme = xPlayerPalette(xPlayerCurrentTheme());
     const int guideFontSize = browserGuideFontSize(sizePreset);
-    const int guideLetterSize = browserGuideBadgeLetterFontSize(sizePreset);
     const std::string& activeFontPath = getActiveUIFont();
     const char* fontPathPtr = activeFontPath.empty() ? nullptr : activeFontPath.c_str();
 
-    const int appTitleFontSize = browserAppTitleFontSize(sizePreset);
     const int sectionTitleFontSize = browserSectionTitleFontSize(sizePreset);
     const int sourceCardTitleSize = sourceCardTitleFontSize(sizePreset);
     const int sourceCardSubSize = sourceCardSubFontSize(sizePreset);
     const int subtitleFontSize = browserSubtitleFontSize(sizePreset);
     const int helpFontSize = browserHelpFontSize(sizePreset);
 
-    SDL_SetRenderDrawColor(renderer, 24, 31, 47, 255);
-    SDL_RenderFillRect(renderer, &sourcePanelRect);
+    drawInterfacePanelFill(renderer, sourcePanelRect, 24, 31, 47);
     if (sourcePanelFocused)
         drawXPlayerActiveFrame(renderer, sourcePanelRect);
     else
         drawXPlayerBrowserFrame(renderer, sourcePanelRect);
 
-    drawUIText(renderer, "SOURCES", 58, 107, sectionTitleFontSize, theme.accentBlue, true);
+    drawUIText(renderer, "SOURCES", 34, 107, sectionTitleFontSize, theme.accentBlue, true);
 
     const bool highlightSources = !sourceExitFocused;
     auto drawSourceCard = [&](const SDL_Rect& rect,
@@ -905,41 +995,48 @@ static void drawGeneralBrowserFrame(SDL_Renderer* renderer,
             ? SDL_Color{175, 185, 200, 255}
             : SDL_Color{105, 115, 130, 255};
 
-        drawUIText(renderer, title, rect.x + 11, rect.y + 18,
-                   sourceCardTitleSize, titleColor, true);
-        drawUIText(renderer, subtitle, rect.x + 11, rect.y + 52,
-                   sourceCardSubSize, subColor, false);
+        int titleSize = sourceCardTitleSize;
+        while (titleSize > 16 &&
+               measureBrowserTextWidth(title, fontPathPtr, titleSize) > rect.w - 22)
+            --titleSize;
+
+        drawUITextStyled(renderer, title, fontPathPtr, rect.x + 11, rect.y + 15,
+                         titleSize, titleColor, true, UITextAlign::Left, -1);
+        drawUITextStyled(renderer, subtitle, fontPathPtr, rect.x + 11, rect.y + 54,
+                         sourceCardSubSize, subColor, false, UITextAlign::Left, -1);
     };
 
-    drawSourceCard(localSourceRect, "LOCAL STORAGE", "SD card",
+    drawSourceCard(localSourceRect, "Local", "SD card",
                    selectedSource == 0, true);
-    drawSourceCard(networkSourceRect, "LOCAL NETWORK", "Saved SMB servers",
+    drawSourceCard(networkSourceRect, "Network", "SMB servers",
                    selectedSource == 1, true);
-    drawSourceCard(usbSourceRect, "USB STORAGE", "Connected drives",
+    drawSourceCard(usbSourceRect, "USB", "USB drives",
                    selectedSource == 2, true);
 
     const SDL_Rect exitRect = getBrowserSidebarExitRect(sourcePanelRect, sizePreset);
-    const int guideOriginY = std::min(622 - (guideFontSize - 11), exitRect.y - 16);
-    drawBrowserSidebarGuide(renderer, 75, guideOriginY, guideFontSize,
-                            guideLetterSize, fontPathPtr, theme,
+    const int guideOriginY = std::min(622 - (guideFontSize - 11), exitRect.y - 16) + 20;
+    drawBrowserSidebarGuide(renderer, 51, guideOriginY, guideFontSize,
+                            fontPathPtr, theme,
                             {235, 240, 248, 255}, {175, 190, 210, 255});
 
     const bool exitButtonActive = sourcePanelFocused && sourceExitFocused;
 	drawBrowserSidebarExitButton(renderer, exitRect, exitButtonActive);
 
-    SDL_SetRenderDrawColor(renderer, 20, 27, 42, 255);
-    SDL_Rect browserPanel = { 320, 94, 914, 596 };
-    SDL_RenderFillRect(renderer, &browserPanel);
+    SDL_Rect browserPanel = {
+        kBrowserPanelX, kBrowserPanelY, kBrowserPanelW, kBrowserPanelH
+    };
+    drawInterfacePanelFill(renderer, browserPanel, 20, 27, 42);
     if (!sourcePanelFocused)
         drawXPlayerActiveFrame(renderer, browserPanel);
     else
         drawXPlayerBrowserFrame(renderer, browserPanel);
-    drawXPlayerBrowserFrame(renderer, {24, 16, 1232, 688}, 5);
-    drawUIText(renderer, "FILE BROWSER", 60, 30, appTitleFontSize,
-               theme.accentBlue, true);
+    drawXPlayerBrowserFrame(renderer, {8, 8, 1264, 704}, 5);
+    const int headerFontSize = interfaceFontSizeForPreset(sizePreset, 50, 54, 58);
+    drawUITextStyled(renderer, "FILE BROWSER", fontPathPtr, 48, 18, headerFontSize,
+                     theme.accentBlue, true, UITextAlign::Left, -1);
 
-    drawUIText(renderer, browserTitle, 346, 107, sectionTitleFontSize,
-               theme.accentBlue, true);
+    drawUITextStyled(renderer, browserTitle, fontPathPtr, kBrowserSubtitleX, 107, sectionTitleFontSize,
+                     theme.accentBlue, true, UITextAlign::Left, -1);
 
     const std::vector<std::string> subtitleLines = wrapSubtitleLines(
         browserSubtitle, kBrowserSubtitleMaxRightX - kBrowserSubtitleX,
@@ -947,13 +1044,20 @@ static void drawGeneralBrowserFrame(SDL_Renderer* renderer,
     );
     const int subtitleLineStep = subtitleFontSize + 4;
     for (size_t idx = 0; idx < subtitleLines.size(); ++idx) {
-        drawUIText(renderer, subtitleLines[idx].c_str(), kBrowserSubtitleX,
-                   kBrowserSubtitleStartY + static_cast<int>(idx) * subtitleLineStep,
-                   subtitleFontSize, {150, 160, 180, 255}, false);
+        drawUITextStyled(renderer, subtitleLines[idx].c_str(), fontPathPtr, kBrowserSubtitleX,
+                         kBrowserSubtitleStartY + static_cast<int>(idx) * subtitleLineStep,
+                         subtitleFontSize, {150, 160, 180, 255}, false, UITextAlign::Left, -1);
     }
 
-    drawUIText(renderer, browserHelp, 346, 655, helpFontSize,
-               {150, 160, 180, 255}, false);
+    const SDL_Color explanationColor = {235, 240, 248, 255};
+
+    const std::vector<std::string> helpLines = {
+        browserHelp ? browserHelp : ""
+    };
+    drawBrowserExplanationPanel(renderer, helpLines,
+                                kBrowserSubtitleCenterX, 665,
+                                helpFontSize, helpFontSize + 4,
+                                fontPathPtr, explanationColor);
 
     drawBrowserTableHeader(renderer, detailHeader, gridPage,
                            sizePreset, shiftY, theme, previewMessage, fontPathPtr);
@@ -1211,8 +1315,6 @@ bool BrowserView::activateSelection() {
         actionError_ = p.supportsServerActions() ? p.actionError() : std::string();
         viewKeyValue_ = viewKey();
         resetSelection();
-        if (selectedSource_ == SOURCE_SD)
-            debugMessage_ = "Entering: " + item.name;
         return false;
     }
 
@@ -1249,9 +1351,34 @@ bool BrowserView::activateSelection() {
     }
 
     outPath_ = outPath;
+    BrowserSession& session = browserSession();
+    session.playbackQueue.clear();
+    session.playbackQueueIndex = 0;
+    size_t selectedQueueIndex = 0;
+    bool selectedPathInQueue = false;
+    for (const FileBrowserItem& candidate : items_) {
+        if (candidate.isDirectory || candidate.isParentLink ||
+            !browser_common::isVideoFile(candidate.name)) {
+            continue;
+        }
+
+        std::string candidatePath;
+        if (!p.playbackPath(candidate, candidatePath))
+            continue;
+
+        if (candidatePath == outPath) {
+            selectedQueueIndex = session.playbackQueue.size();
+            selectedPathInQueue = true;
+        }
+        session.playbackQueue.push_back(std::move(candidatePath));
+    }
+    if (selectedPathInQueue) {
+        session.playbackQueueIndex = selectedQueueIndex;
+    } else {
+        session.playbackQueue.clear();
+    }
+
     selectionMade_ = true;
-    if (p.openMessage()[0] != '\0')
-        debugMessage_ = std::string(p.openMessage()) + outPath_;
     cleanupBrowserMeasureFonts();
     return true;
 }
@@ -1273,7 +1400,6 @@ void BrowserView::goBack() {
         gSourceExitFocused = false;
         lastNetworkTapTime_ = 0;
         lastUsbTapTime_ = 0;
-        debugMessage_ = "FOCUSING SOURCES";
         return;
     }
 
@@ -1288,8 +1414,6 @@ void BrowserView::goBack() {
     previewMessage_ = error;
     viewKeyValue_ = viewKey();
     resetSelection();
-    if (selectedSource_ == SOURCE_SD)
-        debugMessage_ = "GOING UP: " + p.stateKey();
 }
 
 void BrowserView::requestExit(bool result) {
@@ -1330,6 +1454,7 @@ void BrowserView::handlePad() {
     const int maxVisible = grid ? kSambaServerDrawSlots : 7;
 
     if ((buttonsDown & HidNpadButton_Y) && !sourcePanelFocused_ &&
+        selectedSource_ == SOURCE_SAMBA &&
         sambaProvider_.supportsServerActions() &&
         sambaProvider_.isServerItem(selectedIndex_)) {
         sambaProvider_.editItem(selectedIndex_);
@@ -1339,6 +1464,7 @@ void BrowserView::handlePad() {
     }
 
     if ((buttonsDown & HidNpadButton_X) && !sourcePanelFocused_ &&
+        selectedSource_ == SOURCE_SAMBA &&
         sambaProvider_.supportsServerActions() &&
         sambaProvider_.isServerItem(selectedIndex_)) {
         sambaProvider_.requestDelete(selectedIndex_);
@@ -1346,7 +1472,6 @@ void BrowserView::handlePad() {
     }
 
     if (buttonsDown & HidNpadButton_Plus) {
-        debugMessage_ = "EXITING TO MENU";
         requestExit(false);
         return;
     }
@@ -1499,27 +1624,19 @@ void BrowserView::handleTouch(SDL_Event& event) {
         return;
     }
 
-    static const SDL_Rect sourcePanelRect = { 40, 94, 278, 596 };
-    static const SDL_Rect localSourceRect = { 55, 165, 247, 102 };
-    static const SDL_Rect networkSourceRect = { 55, 295, 247, 102 };
-    static const SDL_Rect usbSourceRect = { 55, 425, 247, 102 };
-    const int interfaceFontPreset = getSavedInterfaceFontSizePreset();
+    const int interfaceFontPreset = getActiveInterfaceFontSizePreset();
     const SDL_Rect sidebarExitRect = getBrowserSidebarExitRect(sourcePanelRect, interfaceFontPreset);
     const std::string& activeFontPath = getActiveUIFont();
     const char* fontPathPtr = activeFontPath.empty() ? nullptr : activeFontPath.c_str();
     const int shiftY = computeSubtitleShiftY(provider().subtitle(), interfaceFontPreset, fontPathPtr);
     const bool grid = isGrid();
-    const int maxVisible = grid ? kSambaServerDrawSlots : 7;
-    const int itemHeight = grid ? kSambaServerCardRowStep : 60;
-    const int listStartY = (grid ? 232 : 230) + shiftY;
-    const int btnX = 336;
-    const int btnWidth = 884;
-    const SDL_Rect gridClipRect = {
-        kSambaGridClipRect.x,
-        kSambaGridClipRect.y + shiftY,
-        kSambaGridClipRect.w,
-        std::max(1, kSambaGridClipRect.h - shiftY)
-    };
+    const BrowserListLayout listLayout = makeBrowserListLayout(grid, shiftY, interfaceFontPreset);
+    const int maxVisible = listLayout.visibleItems;
+    const int itemHeight = listLayout.itemHeight;
+    const int listStartY = listLayout.listStartY;
+    const int btnX = listLayout.btnX;
+    const int btnWidth = listLayout.btnWidth;
+    const SDL_Rect gridClipRect = listLayout.gridClipRect;
 
     if (hasDeleteModal()) {
         if (event.type == SDL_FINGERUP || event.type == SDL_MOUSEBUTTONUP) {
@@ -1665,9 +1782,9 @@ void BrowserView::handleTouch(SDL_Event& event) {
             const int cardColumn = i % 3;
             const int cardRow = i / 3;
             const SDL_Rect itemCard = grid
-                ? SDL_Rect{ btnX + cardColumn * kSambaServerCardColStep,
+                ? SDL_Rect{ btnX + cardColumn * sambaCardColStep(interfaceFontPreset),
                             listStartY + cardRow * itemHeight,
-                            kSambaServerCardW, kSambaServerCardH }
+                            sambaCardW(interfaceFontPreset), sambaCardH(interfaceFontPreset) }
                 : SDL_Rect{ btnX, listStartY + i * itemHeight,
                             btnWidth, itemHeight - 6 };
 
@@ -1735,11 +1852,10 @@ void BrowserView::handleTouch(SDL_Event& event) {
 
 void BrowserView::draw() {
     const XPlayerThemePalette& theme = xPlayerPalette(xPlayerCurrentTheme());
-    const int interfaceFontPreset = getSavedInterfaceFontSizePreset();
+    const int interfaceFontPreset = getActiveInterfaceFontSizePreset();
     const int serverNameSize = sambaServerNameFontSize(interfaceFontPreset);
     const size_t serverNameChars = sambaServerNameMaxChars(interfaceFontPreset);
     const int cardBodyFontSize = sambaCardBodyFontSize(interfaceFontPreset);
-    const int editBtnFontSize = sambaCardButtonFontSize(interfaceFontPreset);
     const int statusFontSize = browserStatusFontSize(interfaceFontPreset);
     const int addPlusSize = sambaAddPlusFontSize(interfaceFontPreset);
 
@@ -1760,10 +1876,6 @@ void BrowserView::draw() {
     }
     const int shiftY = computeSubtitleShiftY(currentSubtitle, interfaceFontPreset, fontPathPtr);
 
-    static const SDL_Rect sourcePanelRect = { 40, 94, 278, 596 };
-    static const SDL_Rect localSourceRect = { 55, 165, 247, 102 };
-    static const SDL_Rect networkSourceRect = { 55, 295, 247, 102 };
-    static const SDL_Rect usbSourceRect = { 55, 425, 247, 102 };
 
     const char* headerPreviewMessage = selectedSource_ == SOURCE_SAMBA
         ? nullptr
@@ -1776,17 +1888,13 @@ void BrowserView::draw() {
                             shiftY, p.title(), currentSubtitle, p.help(),
                             headerPreviewMessage, detailHeader);
 
-    const int visibleItems = grid ? kSambaServerDrawSlots : 7;
-    const int drawItemHeight = grid ? kSambaServerCardRowStep : 60;
-    const int drawListStartY = (grid ? 232 : 230) + shiftY;
-    const int btnX = 336;
-    const int btnWidth = 884;
-    const SDL_Rect gridClipRect = {
-        kSambaGridClipRect.x,
-        kSambaGridClipRect.y + shiftY,
-        kSambaGridClipRect.w,
-        std::max(1, kSambaGridClipRect.h - shiftY)
-    };
+    const BrowserListLayout listLayout = makeBrowserListLayout(grid, shiftY, interfaceFontPreset);
+    const int visibleItems = listLayout.visibleItems;
+    const int drawItemHeight = listLayout.itemHeight;
+    const int drawListStartY = listLayout.listStartY;
+    const int btnX = listLayout.btnX;
+    const int btnWidth = listLayout.btnWidth;
+    const SDL_Rect gridClipRect = listLayout.gridClipRect;
 
     if (grid)
         SDL_RenderSetClipRect(renderer_, &gridClipRect);
@@ -1804,13 +1912,13 @@ void BrowserView::draw() {
             const bool addServer = sambaProvider_.isAddItem(items_[static_cast<size_t>(fileIdx)]);
             const int cardColumn = i % 3;
             const int cardRow = i / 3;
-            const SDL_Rect card = { btnX + cardColumn * kSambaServerCardColStep,
+            const SDL_Rect card = { btnX + cardColumn * sambaCardColStep(interfaceFontPreset),
                                     drawListStartY + cardRow * drawItemHeight,
-                                    kSambaServerCardW, kSambaServerCardH };
+                                    sambaCardW(interfaceFontPreset), sambaCardH(interfaceFontPreset) };
             if (selected)
                 drawXPlayerGradientRect(renderer_, card, theme.darkBlue, theme.darkRed);
             else {
-                SDL_SetRenderDrawColor(renderer_, 18, 25, 40, 255);
+                SDL_SetRenderDrawColor(renderer_, 16, 23, 38, 255);
                 SDL_RenderFillRect(renderer_, &card);
             }
             if (selected && !sourcePanelFocused_)
@@ -1825,21 +1933,13 @@ void BrowserView::draw() {
             if (addServer) {
                 drawUIText(renderer_, "+", card.x + 16, card.y + 33, addPlusSize,
                            theme.accentBlue, true);
-                drawUIText(renderer_, "ADD SERVER", card.x + 58, card.y + 40,
+                drawUIText(renderer_, "Add Server", card.x + 58, card.y + 40,
                            serverNameSize,
                            selected ? SDL_Color{245, 248, 255, 255}
                                     : SDL_Color{235, 240, 248, 255}, true);
-                if (interfaceFontPreset == InterfaceFontSizeLarge) {
-                    drawUIText(renderer_, "Create a new SMB", card.x + 14, card.y + 82,
-                               cardBodyFontSize, {175, 185, 200, 255}, false);
-                    drawUIText(renderer_, "connection", card.x + 14,
-                               card.y + 82 + cardBodyFontSize + 2,
-                               cardBodyFontSize, {175, 185, 200, 255}, false);
-                } else {
-                    drawUIText(renderer_, "Create a new SMB connection", card.x + 14,
-                               card.y + 87, cardBodyFontSize,
-                               {175, 185, 200, 255}, false);
-                }
+                drawUIText(renderer_, "New SMB connection", card.x + 14,
+                           card.y + 87, cardBodyFontSize,
+                           {175, 185, 200, 255}, false);
             } else {
                 const FileBrowserItem& server = items_[static_cast<size_t>(fileIdx)];
                 const std::string serverTitle = shortenFileName(server.name, serverNameChars);
@@ -1847,28 +1947,9 @@ void BrowserView::draw() {
                            serverNameSize,
                            selected ? SDL_Color{245, 248, 255, 255}
                                     : SDL_Color{235, 240, 248, 255}, true);
-                const std::string address = "Address: " + shortenFileName(server.fullPath, 22);
+                const std::string address = shortenFileName(server.fullPath, 22);
                 drawUIText(renderer_, address.c_str(), card.x + 14, card.y + 68,
-                           cardBodyFontSize, {175, 185, 200, 255}, false);
-                const std::string user = "User: " + shortenFileName(server.durationStr, 16);
-                drawUIText(renderer_, user.c_str(), card.x + 14, card.y + 96,
-                           cardBodyFontSize, {175, 185, 200, 255}, false);
-
-                const SDL_Rect delButton = { card.x + 12, card.y + card.h - 31, 64, 23 };
-                SDL_SetRenderDrawColor(renderer_, 48, 20, 28, 235);
-                SDL_RenderFillRect(renderer_, &delButton);
-                drawXPlayerBrowserFrame(renderer_, delButton, 1);
-                drawUIText(renderer_, "X: DEL", delButton.x + 6,
-                           delButton.y + std::max(2, (delButton.h - editBtnFontSize) / 2 - 1),
-                           editBtnFontSize, theme.accentRed, true);
-
-                const SDL_Rect editButton = { card.x + card.w - 82, card.y + card.h - 31, 70, 23 };
-                SDL_SetRenderDrawColor(renderer_, 20, 32, 52, 230);
-                SDL_RenderFillRect(renderer_, &editButton);
-                drawXPlayerBrowserFrame(renderer_, editButton, 1);
-                drawUIText(renderer_, "Y: EDIT", editButton.x + 7,
-                           editButton.y + std::max(2, (editButton.h - editBtnFontSize) / 2 - 1),
-                           editBtnFontSize, theme.accentBlue, true);
+                           cardBodyFontSize, {155, 170, 190, 255}, false);
             }
             continue;
         }
@@ -1904,16 +1985,16 @@ void BrowserView::draw() {
 
     if (!playbackError_.empty() && SDL_GetTicks() - playbackErrorSince_ < 3500) {
         drawSambaStatusBanner(renderer_, playbackError_, btnX + btnWidth / 2,
-                              565 + shiftY, btnWidth, statusFontSize, theme, fontPathPtr);
+                              581 + shiftY, btnWidth, statusFontSize, theme, fontPathPtr);
     } else if (sambaHasMessage) {
         const std::string& sambaMessage =
             !actionError_.empty() ? actionError_ : previewMessage_;
         drawSambaStatusBanner(renderer_, sambaMessage,
-                              btnX + btnWidth / 2, 565 + shiftY, btnWidth,
+                              btnX + btnWidth / 2, 581 + shiftY, btnWidth,
                               statusFontSize, theme, fontPathPtr);
     } else if (showingUsbDevices && !previewMessage_.empty()) {
         drawUITextCenteredAt(renderer_, previewMessage_.c_str(),
-                             btnX + btnWidth / 2, 565 + shiftY, statusFontSize,
+                             btnX + btnWidth / 2, 581 + shiftY, statusFontSize,
                              {255, 125, 100, 255}, true);
     }
 
@@ -1922,8 +2003,6 @@ void BrowserView::draw() {
                               interfaceFontPreset, theme);
     }
 
-    drawFileBrowserDebug(renderer_, debugMessage_, selectedIndex_,
-                         static_cast<int>(items_.size()));
     SDL_RenderPresent(renderer_);
     SDL_Delay(16);
 }
@@ -1982,6 +2061,7 @@ bool BrowserView::run() {
     playbackErrorSince_ = SDL_GetTicks();
 
     while (appletMainLoop()) {
+        refreshInterfaceConfigIfFileChanged();
         checkCurrentDrive();
         refreshItems(false);
 

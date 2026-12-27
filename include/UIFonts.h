@@ -17,6 +17,9 @@ void cleanupUIFonts();
 bool setActiveUIFont(const char* fontPath);
 const std::string& getActiveUIFont();
 
+bool setActiveBoldUIFont(const char* fontPath);
+const std::string& getActiveBoldUIFont();
+
 void drawUITextStyled(
     SDL_Renderer* renderer,
     const char* text,

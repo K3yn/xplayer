@@ -16,9 +16,14 @@ void handleSubtitlesConfigViewTouch(float touchX,
                                     float touchY,
                                     bool& sidebarFocused);
 
+int subtitlesConfigViewScrollY();
+int subtitlesConfigViewMaxScrollY();
+void subtitlesConfigViewSetScrollY(int targetY);
+
 void drawSubtitlesConfigViewContent(SDL_Renderer* renderer,
                                     bool focused,
                                     const SDL_Color& textColor,
                                     const SDL_Color& mutedColor);
+bool subtitlesConfigViewHandleBack();
 
 #endif

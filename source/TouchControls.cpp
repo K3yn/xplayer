@@ -1,13 +1,58 @@
 #include "Player/TrackLayout.h"
 #include "TouchControls.h"
 
+#include "Config/PlaybackConfig.h"
 #include "DrawControls.h"
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <utility>
+#include <vector>
+
+void mapTouchToUILogical(int screenW, int screenH, int& x, int& y) {
+    const int rot = playbackVideoRotationDegrees();
+    if (rot == 0 || screenW <= 0 || screenH <= 0)
+        return;
+    const int uiW = (rot == 90 || rot == 270) ? screenH : screenW;
+    const int uiH = (rot == 90 || rot == 270) ? screenW : screenH;
+    const int sx = x;
+    const int sy = y;
+    switch (rot) {
+        case 90:
+            x = sy;
+            y = uiH - sx;
+            break;
+        case 180:
+            x = uiW - sx;
+            y = uiH - sy;
+            break;
+        case 270:
+            x = uiW - sy;
+            y = sx;
+            break;
+        default:
+            break;
+    }
+}
+
+namespace {
+
+} // namespace
 
 extern SpeedDropdownState& getSpeedDropdownState();
 extern void setSpeedDropdownHoldMs(Uint32 holdMs);
+extern bool isAspectDropdownOpen();
+extern void openAspectDropdown(PlaybackState& playback);
+extern void applyAspectSelection(PlaybackState& playback, int optionIndex);
+extern int getAspectDropdownSelectedIndex();
+extern int getAspectDropdownOptionAt(int outputW, int buttonY, int aspectX,
+                                     int optionCount, int px, int py);
+extern const std::vector<std::pair<int, const char*>>& getPlaybackAspectOptions();
+
+extern int getSpeedDropdownOptionAt(int outputW, int buttonY, int speedX,
+                                    int optionCount, int px, int py);
+extern const std::vector<float>& getPlaybackSpeedOptions();
 
 static const int TOUCH_DRAG_THRESHOLD = 8;
 static constexpr float PI = 3.14159265358979323846f;
@@ -112,7 +157,15 @@ bool handleLockControlTouch(SDL_Renderer* renderer, const SDL_Event& event,
     if (SDL_GetRendererOutputSize(renderer, &outputW, &outputH) != 0)
         return false;
 
+    const int screenW = outputW;
+    const int screenH = outputH;
     getTouchCoords(renderer, event, x, y);
+    mapTouchToUILogical(screenW, screenH, x, y);
+    const int rotDeg = playbackVideoRotationDegrees();
+    if (rotDeg == 90 || rotDeg == 270) {
+        outputW = screenH;
+        outputH = screenW;
+    }
 
     if (!isLockControlHit(x, y, outputW))
         return false;
@@ -171,7 +224,15 @@ bool processTrackSelectorTouch(SDL_Renderer* renderer, const SDL_Event& event,
     int outputH = 0;
 
     SDL_GetRendererOutputSize(renderer, &outputW, &outputH);
+    const int screenW = outputW;
+    const int screenH = outputH;
     getTouchCoords(renderer, event, mouseX, mouseY);
+    mapTouchToUILogical(screenW, screenH, mouseX, mouseY);
+    const int rotDeg = playbackVideoRotationDegrees();
+    if (rotDeg == 90 || rotDeg == 270) {
+        outputW = screenH;
+        outputH = screenW;
+    }
 
     const TrackLayout layout(outputW, outputH,
         getTrackSelectorType() == TrackSelectorType::Audio, totalTracks, currentSelectedIndex);
@@ -194,12 +255,20 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
     int outputH = 0;
 
     SDL_GetRendererOutputSize(p.renderer, &outputW, &outputH);
+    const int screenW = outputW;
+    const int screenH = outputH;
+    const int rotDeg = playbackVideoRotationDegrees();
+    if (rotDeg == 90 || rotDeg == 270) {
+        outputW = screenH;
+        outputH = screenW;
+    }
 
     if (event.type == SDL_FINGERDOWN) {
         int mouseX = 0;
         int mouseY = 0;
 
         getTouchCoords(p.renderer, event, mouseX, mouseY);
+        mapTouchToUILogical(screenW, screenH, mouseX, mouseY);
 
         const Uint32 now = SDL_GetTicks();
 
@@ -219,10 +288,15 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
             playback.switchStatusLastInteractionTime = now;
         }
 
+        const bool barWasVisible = playback.barVisible;
         if (bottomArea) {
             playback.barVisible = true;
             playback.barLastInteractionTime = now;
         }
+
+        // Primer toque: solo muestra controles, no dispara acciones.
+        if (!barWasVisible && bottomArea)
+            return;
 
         if (debug.displayMode == 2) {
             if (isDebugRawModalOpen()) {
@@ -305,12 +379,14 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
         playback.volumeAngleInitialized = false;
         playback.brightnessAngleInitialized = false;
 
-        const int barWidth = static_cast<int>(outputW * 0.65f);
+        const int barWidth = static_cast<int>(
+            (double)outputW * playbackHudWidthFactor() / 100.0);
         const int barHeight = 12;
         const int barX = (outputW - barWidth) / 2;
         const int barY = outputH - 95;
 
-        if (mouseX >= barX && mouseX <= barX + barWidth &&
+        if (!isAspectDropdownOpen() && !getSpeedDropdownState().open &&
+            mouseX >= barX && mouseX <= barX + barWidth &&
             mouseY >= barY - 20 &&
             mouseY <= barY + barHeight + 20) {
 
@@ -330,20 +406,97 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
 
         const bool hasMultiAudio = p.audioTracks.size() > 1;
         const bool hasSubtitles = !p.subtitleTracks.empty();
+        const bool compactUI = (outputW < 1000);
+        const int step = compactUI ? 48 : 60;
+        const int smallStep = compactUI ? 44 : 56;
 
         const int btnPlayX = centerX - 21;
-        const int btnRewindX = btnPlayX - 60;
-        const int btnStartX = btnPlayX - 120;
-        const int btnSpeedX = btnPlayX - 180 - 12;
-        const int btnAudioX = hasMultiAudio ? btnPlayX - 240 : -999;
-        const int btnForwardX = btnPlayX + 60;
-        const int btnEndX = btnPlayX + 120;
-        const int btnShotX = btnPlayX + 180;
-        const int btnSubX = hasSubtitles ? btnPlayX + 240 : -999;
-        const int btnMuteX = hasSubtitles ? (btnSubX + 56) : (btnShotX + 56);
+        const int btnRewindX = btnPlayX - step;
+        const int btnStartX = btnPlayX - step * 2;
+        const int btnSpeedX = btnPlayX - (compactUI ? 152 : 192);
+        const int btnAudioX = hasMultiAudio ? btnPlayX - (compactUI ? 200 : 246) : -999;
+        const int btnForwardX = btnPlayX + step;
+        const int btnEndX = btnPlayX + step * 2;
+        const int btnShotX = btnPlayX + (compactUI ? 144 : 180);
+        const int btnSubX = hasSubtitles ? btnPlayX + (compactUI ? 192 : 240) : -999;
+        const int btnMuteX = hasSubtitles ? (btnSubX + smallStep) : (btnShotX + smallStep);
+        const int btnAspectX = btnMuteX + smallStep;
+        const int btnRotateX = btnAspectX + smallStep;
 
         const double elapsedSec = currentPlaybackSeconds(playback);
         const double totalSec = p.durationSeconds;
+
+        {
+            SpeedDropdownState& speedDropdown = getSpeedDropdownState();
+            if (speedDropdown.open) {
+                const auto& speeds = getPlaybackSpeedOptions();
+                const int optionCount = static_cast<int>(speeds.size());
+                const int hit = getSpeedDropdownOptionAt(
+                    outputW, btnY, btnSpeedX, optionCount, mouseX, mouseY);
+                if (hit >= 0 && hit < optionCount) {
+                    setPlaybackSpeedValue(p, playback, speeds[hit]);
+                    speedDropdown.selectedIndex = hit;
+                    speedDropdown.open = false;
+                    playback.barVisible = true;
+                    playback.barLastInteractionTime = SDL_GetTicks();
+                    playback.padControlLastInteractionTime = playback.barLastInteractionTime;
+                    return;
+                }
+                // Zona vertical del panel: seleccionar por Y (constantes speed: rowH=38,gap=4,padY=10).
+                const int listH = optionCount * 38 + (optionCount - 1) * 4;
+                const int panelH = listH + 10 * 2;
+                const int panelTop = std::max(16, btnY - panelH - 8);
+                if (mouseY >= panelTop - 20 && mouseY < btnY - 4) {
+                    const int listTop = panelTop + 10;
+                    const int relY = std::clamp(mouseY - listTop, 0, std::max(0, listH - 1));
+                    const int idx = std::clamp(relY / (38 + 4), 0, optionCount - 1);
+                    setPlaybackSpeedValue(p, playback, speeds[idx]);
+                    speedDropdown.selectedIndex = idx;
+                    speedDropdown.open = false;
+                    playback.barVisible = true;
+                    playback.barLastInteractionTime = SDL_GetTicks();
+                    playback.padControlLastInteractionTime = playback.barLastInteractionTime;
+                    return;
+                }
+                if (mouseX >= btnSpeedX && mouseX <= btnSpeedX + btnSize &&
+                    mouseY >= btnY - 4 && mouseY <= btnY - 4 + btnSize) {
+                    speedDropdown.open = false;
+                    return;
+                }
+                speedDropdown.open = false;
+                return;
+            }
+        }
+
+        if (isAspectDropdownOpen()) {
+            const auto& aspects = getPlaybackAspectOptions();
+            const int optionCount = static_cast<int>(aspects.size());
+            const int hit = getAspectDropdownOptionAt(
+                outputW, btnY, btnAspectX, optionCount, mouseX, mouseY);
+            if (hit >= 0) {
+                applyAspectSelection(playback, hit);
+                return;
+            }
+            // Zona vertical del panel: seleccionar por Y (constantes aspect: rowH=32,gap=6,padY=8).
+            const int listH = optionCount * 32 + (optionCount - 1) * 6;
+            const int panelH = listH + 8 * 2;
+            const int panelTop = std::max(16, btnY - panelH - 8);
+            if (mouseY >= panelTop - 20 && mouseY < btnY - 4) {
+                const int listTop = panelTop + 8;
+                const int relY = std::clamp(mouseY - listTop, 0, std::max(0, listH - 1));
+                const int idx = std::clamp(relY / (32 + 6), 0, optionCount - 1);
+                applyAspectSelection(playback, idx);
+                return;
+            }
+            if (mouseX >= btnAspectX && mouseX <= btnAspectX + btnSize &&
+                mouseY >= btnY - 4 && mouseY <= btnY - 4 + btnSize) {
+                applyAspectSelection(playback, getAspectDropdownSelectedIndex());
+                return;
+            }
+            // Clic fuera: cerrar sin cambiar
+            applyAspectSelection(playback, getAspectDropdownSelectedIndex());
+            return;
+        }
 
         if (hasMultiAudio &&
             mouseX >= btnAudioX && mouseX <= btnAudioX + btnSize &&
@@ -353,7 +506,7 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
 
         } else if (mouseX >= btnSpeedX &&
                    mouseX <= btnSpeedX + btnSize &&
-                   mouseY >= btnY && mouseY <= btnY + btnSize) {
+                   mouseY >= btnY - 4 && mouseY <= btnY - 4 + btnSize) {
 
             SpeedDropdownState& dropdown = getSpeedDropdownState();
             dropdown.open = true;
@@ -412,6 +565,20 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
                    mouseY >= btnY && mouseY <= btnY + btnSize) {
 
             playback.toggleMute(now);
+        } else if (mouseX >= btnAspectX &&
+                   mouseX <= btnAspectX + btnSize &&
+                   mouseY >= btnY - 4 && mouseY <= btnY - 4 + btnSize) {
+
+            openAspectDropdown(playback);
+        } else if (mouseX >= btnRotateX &&
+                   mouseX <= btnRotateX + btnSize &&
+                   mouseY >= btnY - 4 && mouseY <= btnY - 4 + btnSize) {
+
+            const int next = (playbackVideoRotation() + 1) % XPlayerVideoRotationCount;
+            playbackSetVideoRotation(next);
+            playback.trackNotificationText =
+                std::string("Rotation: ") + playbackVideoRotationLabel(next);
+            playback.trackNotificationTimer = SDL_GetTicks();
         }
     }
 
@@ -424,6 +591,7 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
         int mouseY = 0;
 
         getTouchCoords(p.renderer, event, mouseX, mouseY);
+        mapTouchToUILogical(screenW, screenH, mouseX, mouseY);
 
         const Uint32 now = SDL_GetTicks();
 
@@ -459,7 +627,12 @@ void processTouchEvent(PlayerResources& p, PlaybackState& playback,
                 const float deltaAngle = getAngleDelta(
                     currentAngle, playback.volumeLastAngle);
 
-                playback.setVolume(playback.volumeLevel + deltaAngle / TWO_PI, now);
+                const int maxVol = playbackAudioMaxVolume();
+                float volumeTurnScale = 1.0f;
+                if (maxVol > 160) volumeTurnScale = 1.6f;
+                else if (maxVol > 140) volumeTurnScale = 1.4f;
+                else if (maxVol > 100) volumeTurnScale = 1.2f;
+                playback.setVolume(playback.volumeLevel + (deltaAngle / TWO_PI) * volumeTurnScale, now);
             }
 
             playback.volumeLastAngle = currentAngle;

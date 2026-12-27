@@ -42,6 +42,8 @@ public:
     bool commitSelection(const FileBrowserItem& item,
                          std::string& outPath,
                          std::string& error) override;
+    bool playbackPath(const FileBrowserItem& item,
+                      std::string& outPath) const override;
     bool restore(std::vector<FileBrowserItem>& out, std::string& error) override;
     std::string restoredSelection() const override { return restoredSelection_; }
     std::string stateKey() const override { return currentPath_; }

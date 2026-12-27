@@ -1,6 +1,6 @@
 
 #include "MPV/MpvCore.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -19,7 +19,7 @@ MpvConfig getMpvConfig(bool appletMode) {
             "vo",    // framedrop: liberar fotogramas bajo presión
             "1M",    // Applet: buffer posterior mínimo
             "audio", // videoSync
-            "no",    // HW decode desactivado: evita presión adicional de GPU/texturas
+            "auto",   // Applet: usar el decoder compatible que elija MPV
             "no"     // cache
         };
     }

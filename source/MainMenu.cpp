@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "UIFonts.h"
-#include "DebugMsgs.h"
+#include "DebugSupport.h"
 #include "xplayer_images.h"
 #include "XPlayerStyle.h"
 #include "InterfaceConfig.h"
@@ -29,6 +29,18 @@ int scaleMenuFontSize(int baseSize, int preset, int minSize, int maxSize) {
     return std::clamp(baseSize + delta, minSize, maxSize);
 }
 
+int scaleMenuOptionFontSize(int preset) {
+    switch (preset) {
+        case InterfaceFontSizeSmall:
+            return 32;
+        case InterfaceFontSizeLarge:
+            return 40;
+        case InterfaceFontSizeMedium:
+        default:
+            return 36;
+    }
+}
+
 const char* activeFontPathOrNull() {
     const std::string& activePath = getActiveUIFont();
     return activePath.empty() ? nullptr : activePath.c_str();
@@ -50,6 +62,7 @@ static bool showAppletModeWarning(SDL_Renderer* renderer, PadState& pad) {
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
 
     while (appletMainLoop()) {
+        refreshInterfaceConfigIfFileChanged();
         padUpdate(&pad);
 
         const u64 buttons = padGetButtons(&pad);
@@ -110,14 +123,14 @@ static bool showAppletModeWarning(SDL_Renderer* renderer, PadState& pad) {
             }
         }
 
-        const int sizePreset = getSavedInterfaceFontSizePreset();
+        const int sizePreset = getActiveInterfaceFontSizePreset();
         const char* fontPath = activeFontPathOrNull();
 
-        const int warnTitleSize = scaleMenuFontSize(34, sizePreset, 30, 43);
-        const int warnHeadingSize = scaleMenuFontSize(20, sizePreset, 18, 26);
-        const int warnBodySize = scaleMenuFontSize(16, sizePreset, 15, 22);
-        const int warnBtnSize = scaleMenuFontSize(22, sizePreset, 20, 28);
-        const int warnHintSize = scaleMenuFontSize(15, sizePreset, 14, 20);
+        const int warnTitleSize = scaleMenuFontSize(40, sizePreset, 36, 49);
+        const int warnHeadingSize = scaleMenuFontSize(26, sizePreset, 24, 32);
+        const int warnBodySize = scaleMenuFontSize(22, sizePreset, 21, 28);
+        const int warnBtnSize = scaleMenuFontSize(28, sizePreset, 26, 34);
+        const int warnHintSize = scaleMenuFontSize(21, sizePreset, 20, 26);
 
         SDL_SetRenderDrawColor(renderer, 9, 13, 23, 255);
         SDL_RenderClear(renderer);
@@ -216,7 +229,7 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
 
     std::vector<std::string> options = {
         "File Browser",
-        "Configuration",
+        "Settings",
         "About",
         "Exit"
     };
@@ -228,14 +241,13 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
     const int menuX = 76;
     const int menuStartY = 233;
     const int menuButtonWidth = 420;
-    const int menuButtonHeight = 64;
-    const int menuButtonSpacing = 82;
+    const int menuButtonHeight = 74;
+    const int menuButtonSpacing = 92;
     auto menuOptionRect = [&](int index) {
         return SDL_Rect{menuX, menuStartY + index * menuButtonSpacing,
                         menuButtonWidth, menuButtonHeight};
     };
 
-    std::string debugMessage = "Waiting for entry...";
     u64 previousButtons = 0;
 
     // Detectar si estamos en modo applet.
@@ -277,28 +289,23 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
         }
 
         if (buttonsDown & HidNpadButton_A) {
-            debugMessage = "BUTTON 'A' DETECTED";
             return selectedIndex;
         }
 
         if (buttonsDown & HidNpadButton_Down) {
             selectedIndex = (selectedIndex + 1) % optionCount;
-            debugMessage = "D-PAD DOWN";
         }
 
         if (buttonsDown & HidNpadButton_Up) {
             selectedIndex = (selectedIndex + optionCount - 1) % optionCount;
-            debugMessage = "D-PAD UP";
         }
 
         if (buttonsDown & HidNpadButton_StickLDown) {
             selectedIndex = (selectedIndex + 1) % optionCount;
-            debugMessage = "STICK DOWN";
         }
 
         if (buttonsDown & HidNpadButton_StickLUp) {
             selectedIndex = (selectedIndex + optionCount - 1) % optionCount;
-            debugMessage = "STICK UP";
         }
 
         if (buttonsDown & HidNpadButton_Plus) {
@@ -345,19 +352,18 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
 
         drawXPlayerBackdrop(renderer, 1280, 720);
         const XPlayerThemePalette& theme = xPlayerPalette(xPlayerCurrentTheme());
-        const int sizePreset = getSavedInterfaceFontSizePreset();
+        const int sizePreset = getActiveInterfaceFontSizePreset();
         const char* fontPath = activeFontPathOrNull();
 
-        const int fallbackTitleSize = scaleMenuFontSize(42, sizePreset, 40, 54);
-        const int menuHeadingSize = scaleMenuFontSize(32, sizePreset, 30, 42);
-        const int optionFontSize = scaleMenuFontSize(23, sizePreset, 22, 32);
-        const int detailIconSize = scaleMenuFontSize(54, sizePreset, 48, 66);
-        const int detailLabelSize = scaleMenuFontSize(13, sizePreset, 13, 20);
-        const int detailTitleSize = scaleMenuFontSize(25, sizePreset, 24, 34);
-        const int detailDescSize = scaleMenuFontSize(15, sizePreset, 15, 21);
-        const int appletBannerSize = scaleMenuFontSize(18, sizePreset, 18, 26);
-        const int appletBadgeSize = scaleMenuFontSize(27, sizePreset, 26, 36);
-        const int footerHelpSize = scaleMenuFontSize(14, sizePreset, 14, 20);
+        const int fallbackTitleSize = scaleMenuFontSize(48, sizePreset, 46, 60);
+        const int menuHeadingSize = scaleMenuFontSize(38, sizePreset, 36, 48);
+        const int optionFontSize = scaleMenuOptionFontSize(sizePreset);
+        const int detailIconSize = scaleMenuFontSize(60, sizePreset, 54, 72);
+        const int detailTitleSize = scaleMenuFontSize(31, sizePreset, 30, 40);
+        const int detailDescSize = scaleMenuFontSize(21, sizePreset, 21, 27);
+        const int appletBannerSize = scaleMenuFontSize(24, sizePreset, 24, 32);
+        const int appletBadgeSize = scaleMenuFontSize(33, sizePreset, 32, 42);
+        const int footerHelpSize = scaleMenuFontSize(20, sizePreset, 20, 26);
 
         // Mantener el logo original y colocarlo en la cabecera izquierda.
         if (titleImageLoaded) {
@@ -393,10 +399,16 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
 
             if (selected) {
                 drawXPlayerActiveFrame(renderer, button);
-                SDL_Rect accent = {button.x + 5, button.y + 6, 4, button.h - 12};
-                drawXPlayerGradientRect(renderer, accent,
-                                        theme.accentBlue,
-                                        theme.accentRed);
+
+                // Flecha (no en Exit)
+                if (static_cast<int>(i) != 3) {
+                    SDL_SetRenderDrawColor(renderer, theme.accentBlue.r, theme.accentBlue.g, theme.accentBlue.b, 255);
+                    for (int k = 0; k < 10; ++k) {
+                        SDL_RenderDrawLine(renderer,
+                            button.x + button.w - 34 + k, button.y + button.h / 2 - (9 - k),
+                            button.x + button.w - 34 + k, button.y + button.h / 2 + (9 - k));
+                    }
+                }
             } else {
                 SDL_SetRenderDrawColor(renderer, 54, 68, 91, 255);
                 SDL_RenderDrawRect(renderer, &button);
@@ -427,17 +439,14 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
         SDL_RenderDrawRect(renderer, &iconFrame);
 
         const int iconTextX = iconFrame.x + iconFrame.w / 2;
-        const int iconTextY = iconFrame.y + std::max(8, (iconFrame.h - detailIconSize) / 2 - 3);
+        const int iconTextY = iconFrame.y +
+            std::max(8, (iconFrame.h - detailIconSize) / 2 - 3);
         drawUITextStyled(renderer, detailIcon, fontPath,
                          iconTextX, iconTextY, detailIconSize,
                          {245, 249, 255, 255}, true,
                          UITextAlign::CenterAtX, iconTextX);
 
         const int detailX = 752;
-        drawUITextStyled(renderer, "SELECTED", fontPath,
-                         detailX, 262, detailLabelSize,
-                         {126, 177, 220, 255}, true, UITextAlign::Left, -1);
-
         const int detailTitleY = 286;
         drawUITextStyled(renderer, options[selectedIndex].c_str(), fontPath,
                          detailX, detailTitleY, detailTitleSize,
@@ -514,12 +523,9 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
             SDL_RenderFillRect(renderer, &rightDot);
         }
 
-        drawUITextStyled(renderer, "A / RIGHT  Open     UP / DOWN  Navigate     +  Exit",
-                         fontPath, 76, 681, footerHelpSize,
-                         {160, 178, 202, 255}, false, UITextAlign::Left, -1);
-
-        // Los mensajes de depuracion se dibujan desde DebugOverlay.
-        drawMainMenuDebug(renderer, debugMessage, selectedIndex);
+		drawUITextStyled(renderer, "A/Right: Open   -   Up/Down: Navigate   -   +: Exit",
+						 fontPath, 640, 681, footerHelpSize,
+						 {160, 178, 202, 255}, false, UITextAlign::CenterAtX, 640);
 
         SDL_RenderPresent(renderer);
         SDL_Delay(16);

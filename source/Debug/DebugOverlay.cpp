@@ -11,6 +11,7 @@
 static TTF_Font* fontSmall = nullptr;
 static TTF_Font* fontMedium = nullptr;
 static TTF_Font* fontLarge = nullptr;
+static TTF_Font* fontTiny = nullptr;
 
 static int trackScrollOffset = 0;
 static int audioTrackScrollOffset = 0;
@@ -74,22 +75,31 @@ bool initFonts() {
     if (TTF_Init() < 0)
         return false;
 
-    fontSmall = TTF_OpenFont(
-        "romfs:/resources/fonts/FiraCode-VariableFont_wght.ttf",
-        24
-    );
+    const char* const fontCandidates[] = {
+        "romfs:/resources/fonts/FiraCode-Regular.ttf",
+        "romfs:/resources/fonts/Roboto-Bold.ttf"
+    };
 
-    fontMedium = TTF_OpenFont(
-        "romfs:/resources/fonts/FiraCode-VariableFont_wght.ttf",
-        32
-    );
+    const char* selectedFont = nullptr;
 
-    fontLarge = TTF_OpenFont(
-        "romfs:/resources/fonts/FiraCode-VariableFont_wght.ttf",
-        44
-    );
+    for (const char* candidate : fontCandidates) {
+        TTF_Font* probe = TTF_OpenFont(candidate, 24);
+        if (probe) {
+            TTF_CloseFont(probe);
+            selectedFont = candidate;
+            break;
+        }
+    }
 
-    return (fontSmall && fontMedium && fontLarge);
+    if (!selectedFont)
+        return false;
+
+    fontSmall = TTF_OpenFont(selectedFont, 24);
+    fontMedium = TTF_OpenFont(selectedFont, 32);
+    fontLarge = TTF_OpenFont(selectedFont, 44);
+    fontTiny = TTF_OpenFont(selectedFont, 16);
+
+    return (fontSmall && fontMedium && fontLarge && fontTiny);
 }
 
 void cleanupFonts() {
@@ -106,6 +116,11 @@ void cleanupFonts() {
     if (fontLarge) {
         TTF_CloseFont(fontLarge);
         fontLarge = nullptr;
+    }
+
+    if (fontTiny) {
+        TTF_CloseFont(fontTiny);
+        fontTiny = nullptr;
     }
 
     TTF_Quit();
@@ -170,6 +185,104 @@ void drawTextDebugTTF(
     }
 
     SDL_FreeSurface(surface);
+}
+
+int measureDebugTextWidth(const char* text, int fontSize) {
+    if (!text || !text[0])
+        return 0;
+
+    TTF_Font* selectedFont = fontMedium;
+
+    if (fontSize <= 26)
+        selectedFont = fontSmall;
+    else if (fontSize >= 40)
+        selectedFont = fontLarge;
+
+    if (!selectedFont)
+        return 0;
+
+    int width = 0;
+    int height = 0;
+    TTF_SizeUTF8(selectedFont, text, &width, &height);
+    return width;
+}
+
+static void renderDebugTextWithFont(
+    SDL_Renderer* renderer,
+    TTF_Font* font,
+    const char* text,
+    int x,
+    int y,
+    SDL_Color color
+) {
+    if (!renderer || !font || !text || !text[0])
+        return;
+
+    SDL_Surface* surface = TTF_RenderUTF8_Blended(font, text, color);
+    if (!surface)
+        return;
+
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
+
+    if (texture) {
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        SDL_Rect dest = { x, y, surface->w, surface->h };
+        SDL_RenderCopy(renderer, texture, nullptr, &dest);
+        SDL_DestroyTexture(texture);
+    }
+
+    SDL_FreeSurface(surface);
+}
+
+void drawTextDebugSmall(
+    SDL_Renderer* renderer,
+    const std::string& text,
+    int x,
+    int y,
+    SDL_Color color
+) {
+    renderDebugTextWithFont(renderer, fontTiny, text.c_str(), x, y, color);
+}
+
+int drawDebugLabelValue(
+    SDL_Renderer* renderer,
+    const char* label,
+    const char* value,
+    int x,
+    int y,
+    int fontSize,
+    SDL_Color labelColor,
+    SDL_Color valueColor,
+    bool smallValue
+) {
+    if (!renderer || !label || !value)
+        return x;
+
+    TTF_Font* selectedFont = fontMedium;
+
+    if (fontSize <= 26)
+        selectedFont = fontSmall;
+    else if (fontSize >= 40)
+        selectedFont = fontLarge;
+
+    if (!selectedFont)
+        return x;
+
+    int labelWidth = 0;
+    int labelHeight = 0;
+
+    TTF_SizeUTF8(selectedFont, label, &labelWidth, &labelHeight);
+
+    drawTextDebugTTF(renderer, label, x, y, fontSize, labelColor);
+
+    const int valueX = x + labelWidth + 8;
+
+    if (smallValue)
+        renderDebugTextWithFont(renderer, fontTiny, value, valueX, y, valueColor);
+    else
+        drawTextDebugTTF(renderer, value, valueX, y, fontSize, valueColor);
+
+    return valueX;
 }
 
 static void drawTextWrappedDebugTTF(
@@ -840,7 +953,7 @@ void drawDebug(
 
         drawTextDebugTTF(
             p.renderer,
-            "A: CONFIRMAR PESTAÑA  |  Y: CERRAR DEBUG",
+            "A: CONFIRMAR PESTAÑA  |  X: CERRAR DEBUG",
             startX, 620, 20, muted
         );
     }
@@ -967,7 +1080,7 @@ void drawDebug(
 
         drawTextDebugTTF(
             p.renderer,
-            "A: CONFIRMAR PESTAÑA  |  Y: CERRAR DEBUG",
+            "A: CONFIRMAR PESTAÑA  |  X: CERRAR DEBUG",
             startX, 620, 20, muted
         );
     }
@@ -1520,13 +1633,13 @@ void drawDebug(
         rightY += lineHeight;
 
         drawDiagnosticInline(
-            p.renderer, "Boton Y:", "Cerrar debug",
+            p.renderer, "Boton X:", "Cerrar debug",
             rightX, rightY, 18, white, green, red
         );
 
         drawTextDebugTTF(
             p.renderer,
-            "A: CONFIRMAR PESTAÑA  |  Y: CERRAR DEBUG",
+            "A: CONFIRMAR PESTAÑA  |  X: CERRAR DEBUG",
             startX, 620, 20, muted
         );
     }
@@ -1583,7 +1696,7 @@ void drawDebug(
 
         drawTextDebugTTF(
             p.renderer,
-            "PULSA A, B O Y PARA CERRAR ESTE VISOR",
+            "PULSA A, B O X PARA CERRAR ESTE VISOR",
             150, 535, 20, blue
         );
     }

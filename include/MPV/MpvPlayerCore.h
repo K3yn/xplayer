@@ -23,6 +23,7 @@ bool initializeMpvPlayerResources(
     SDL_Renderer* renderer,
     DebugInfo& debug,
     const MpvConfig& config,
+    bool usbSource,
     bool appletMode,
     int appletType
 );
@@ -34,6 +35,7 @@ bool resetMpvPlayerResources(
     SDL_Renderer* renderer,
     DebugInfo& debug,
     const MpvConfig& config,
+    bool usbSource,
     bool appletMode,
     int appletType
 );

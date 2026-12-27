@@ -19,7 +19,7 @@ ROMFS       := romfs
 
 APP_TITLE   := XPlayer
 APP_AUTHOR  := keyn
-APP_VERSION := 0.3
+APP_VERSION := 0.4
 ICON        := $(ROOTDIR)/romfs/resources/icon.jpg
 
 ARCH := -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE -ftls-model=local-exec

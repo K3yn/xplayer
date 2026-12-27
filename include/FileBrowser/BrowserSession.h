@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 struct SambaResumeInfo {
     bool valid = false;
@@ -33,6 +34,9 @@ struct BrowserSession {
     SambaResumeInfo samba;
     UsbResumeInfo usb;
     LocalResumeInfo local;
+
+    std::vector<std::string> playbackQueue;
+    std::size_t playbackQueueIndex = 0;
 
     std::string playbackError;
     bool usbDisconnectedNotice = false;

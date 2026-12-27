@@ -1,5 +1,4 @@
-#define ENABLE_DEBUG_MESSAGES 0
-#define ENABLE_DEBUG_OVERLAY  0
+#define ENABLE_DEBUG_OVERLAY 0
 
 #include <cstdint>
 #include <switch.h>
@@ -10,14 +9,12 @@
 #include <string.h>
 
 #include "UIFonts.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 #include "Config/Config.h"
 #include "InterfaceConfig.h"
 #include "About.h"
 #include "FileBrowser/UsbBrowser.h"
 #include "Network/SambaConnection.h"
-
-extern const bool gEnableDebugMessages = (ENABLE_DEBUG_MESSAGES != 0);
 
 extern const bool gEnableDebugOverlay = (ENABLE_DEBUG_OVERLAY != 0);
 

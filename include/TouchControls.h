@@ -2,8 +2,11 @@
 #pragma once
 
 #include "MediaPlayer.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 #include <SDL2/SDL.h>
+
+// Mapea coordenadas táctiles físicas al espacio lógico de UI rotada.
+void mapTouchToUILogical(int screenW, int screenH, int& x, int& y);
 
 // Procesa toques y arrastres en la interfaz principal de reproducción.
 void processTouchEvent(PlayerResources& p, PlaybackState& playback,

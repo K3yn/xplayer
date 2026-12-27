@@ -66,6 +66,8 @@ public:
     virtual bool commitSelection(const FileBrowserItem& item,
                                  std::string& outPath,
                                  std::string& error) = 0;
+    virtual bool playbackPath(const FileBrowserItem& item,
+                              std::string& outPath) const = 0;
 
     // Reabre la carpeta/selección guardada al volver del reproductor.
     virtual bool restore(std::vector<FileBrowserItem>& out, std::string& error) = 0;

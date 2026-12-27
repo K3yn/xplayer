@@ -1,13 +1,62 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
 #include <switch.h>
 #include <SDL2/SDL.h>
 #include <string>
 #include <vector>
+#include "Config/PlaybackConfig.h"
 
 struct mpv_handle;
-struct DebugInfo;
+
+struct DebugInfo {
+    char state[64] = "STARTING";
+    char error[256] = "NONE";
+    char fileName[256] = "";
+
+    uint64_t frames = 0;
+    int64_t fileSize = 0;
+
+    bool visible = false;
+    bool hasError = false;
+
+    // 0 = oculto, 1 = debug pequeño, 2 = DebugOverlay completo.
+    int displayMode = 0;
+
+    uint64_t padButtonsHeld = 0;
+    int stickLeftX = 0;
+    int stickLeftY = 0;
+    int activeTab = 0;
+    int selectedTrackIndex = 0;
+    int cursorX = 240;
+    int cursorY = 120;
+    int currentFps = 0;
+
+    // =====================================================
+    // DIAGNOSTICO MPV
+    // =====================================================
+
+    char mpvProfile[32] = "UNKNOWN";
+    char mpvHwdec[64] = "PENDIENTE";
+
+    char mpvDecoderThreads[16] = "0";
+    char mpvDemuxerMaxBytes[16] = "0";
+    char mpvDemuxerMaxBackBytes[16] = "0";
+    char mpvReadahead[16] = "0";
+    char mpvFramedrop[16] = "UNKNOWN";
+
+    char mpvLastError[256] = "NINGUNO";
+    char mpvCodec[64] = "UNKNOWN";
+    char mpvFileFormat[64] = "UNKNOWN";
+
+    int mpvWidth = 0;
+    int mpvHeight = 0;
+
+    float mpvFps = 0.0f;
+
+    bool mpvInfoAvailable = false;
+};
 
 struct MediaTrack {
     int streamIndex;
@@ -94,10 +143,16 @@ struct PlaybackState {
     std::string trackNotificationText;
     Uint32 trackNotificationTimer = 0;
 
+    bool resumePromptActive = false;
+    bool resumePromptChoiceResume = true;
+    double resumePromptPositionSeconds = 0.0;
+    std::string resumePromptPath;
+
     bool triggerScreenshot = false;
 
     void setVolume(float level, Uint32 now) {
-        level = std::clamp(level, 0.0f, 1.0f);
+        const float maxLevel = playbackAudioMaxVolume() / 100.0f;
+        level = std::clamp(level, 0.0f, maxLevel);
         if (level <= 0.001f) {
             if (volumeLevel > 0.001f)
                 preMuteVolume = volumeLevel;

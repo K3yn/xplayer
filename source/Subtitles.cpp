@@ -57,7 +57,7 @@ void updateSubtitleDisplay(mpv_handle* mpv) {
     if (subtitleRawAss.empty()) {
         subtitleRawAss = getMpvStringProperty(
             mpv,
-            "sub-text-ass"
+            "sub-text/ass"
         );
     }
 }

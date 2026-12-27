@@ -1,6 +1,6 @@
 #include "TrackSelector.h"
 
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 
 #include <SDL2/SDL.h>
 

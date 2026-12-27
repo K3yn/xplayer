@@ -303,6 +303,12 @@ bool LocalDirectoryProvider::commitSelection(const FileBrowserItem& item,
     return true;
 }
 
+bool LocalDirectoryProvider::playbackPath(const FileBrowserItem& item,
+                                          std::string& outPath) const {
+    outPath = item.fullPath;
+    return !item.isDirectory && !outPath.empty();
+}
+
 bool LocalDirectoryProvider::restore(std::vector<FileBrowserItem>& out,
                                      std::string& error) {
     restoredSelection_ = getLocalResumeFile();

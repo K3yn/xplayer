@@ -480,7 +480,7 @@ void SambaDirectoryProvider::buildShareRows() {
 std::string SambaDirectoryProvider::subtitle() const {
     const SambaActiveServer* active = getSambaConnection()->getActiveServer();
     if (level_ == Level::Servers)
-        return "SMB servers - select one to connect, or add a new server";
+        return "SMB servers - select or add a new server";
     if (level_ == Level::Shares)
         return active ? sambaDisplayUncPath(*active, "") : "Shared folders";
     if (active)
@@ -643,6 +643,15 @@ bool SambaDirectoryProvider::commitSelection(const FileBrowserItem& item,
     browserSession().lastSource = 1;
     browserSession().hasLastSource = true;
     return true;
+}
+
+bool SambaDirectoryProvider::playbackPath(const FileBrowserItem& item,
+                                          std::string& outPath) const {
+    const SambaActiveServer* active = getSambaConnection()->getActiveServer();
+    if (!active || item.isDirectory)
+        return false;
+    outPath = sambaMakeUri(*active, item.fullPath);
+    return !outPath.empty();
 }
 
 bool SambaDirectoryProvider::restore(std::vector<FileBrowserItem>& out,

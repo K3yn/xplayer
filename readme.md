@@ -5,7 +5,7 @@
 
 A homebrew multimedia player for **Nintendo Switch**.
 
-> **Source version:** `Version 0.3.1`
+> **Source version:** `Version 0.4`
 
 Developed with the assistance of AI tools for programming, troubleshooting, and debugging.
 The ideas, decisions, integration, and direction belong to its developer. AI is a development assistant, not a replacement for human creativity or oversight.
@@ -28,8 +28,9 @@ The ideas, decisions, integration, and direction belong to its developer. AI is 
 ## Key Features
 
 * **Multiple Media Sources:** Browse and play media from **Local Storage** (SD card), **Local Network** (saved SMB servers), and **USB Storage** (connected drives).
-* **Playback & Controls:** Powered by `libmpv` and `FFmpeg`, with full support for both controller navigation and touchscreen input, audio/subtitle track switching, playback speed cycling, screen lock, and a Switch status overlay (battery, Wi-Fi, and clock). Set the startup audio track to **Default** or prefer a language from its metadata. Configure subtitles to stay off, use the first available track, or prefer a chosen language. Enable or disable **Resume Playback** in *Configuration > Playback* to save positions per video and choose whether to resume or start over. Choose what happens at the end of a video: play the next video, repeat the current one, pause on the final frame, or return to the browser.
-* **Customizable Interface:** Choose from nine visual themes, including Monochrome, Radioactive, and Paper & Ink.
+* **Playback & Controls:** Powered by `libmpv` and `FFmpeg`, with full support for both controller navigation and touchscreen input, audio/subtitle track switching, playback speed cycling, screen lock, and a Switch status overlay (battery, Wi-Fi, and clock). Configure playback behavior with **Resume Playback**, **After Video Ends** actions, **Status Overlay** visibility, **Control Bar Width**, and **Video Rotation**.
+* **Audio & Subtitles:** Set startup audio to **Default** or a preferred language, and adjust **Max Volume** (boost), **Audio Channels** (Stereo/Mono), **Volume Normalization**, and **Audio Delay**. Configure subtitles to stay off, use the first available track, or prefer a language, and adjust **Subtitle Size**, **Subtitle Delay**, and **Subtitle Position**.
+* **Customizable Interface:** Choose from nine visual themes, pick a font family with a **Bold** toggle, adjust font size, and enable/disable **Transparent Panels**.
 * **Modular Architecture:** Structured into dedicated areas for file browsing, per-section configuration (*Playback*, *Audio*, *Subtitles*, *Interface*), and shared UI drawing helpers.
 
 ---
@@ -60,17 +61,8 @@ Running in **Applet Mode** restricts available system memory, which can cause pl
 
 ---
 
-## Roadmap & Upcoming Work
-
-* Expanding the **Playback**, **Audio**, and **Subtitles** configuration sections with dedicated options.
-* Continuing UI polish and stability improvements across local, SMB, and USB playback.
-
----
-
 ## Known Issues
 
-- Crashes when playing videos via Samba (returns to the browser).
-- Program closes when a USB drive is removed while a video is playing.
 - Total crash when playing a large video in applet mode.
 
 ---

@@ -354,7 +354,7 @@ UsbDirectoryProvider::UsbDirectoryProvider() = default;
 
 std::string UsbDirectoryProvider::subtitle() const {
     if (level_ == Level::Devices)
-        return "Connected USB drives - select one, then press A to browse";
+        return "USB drives - select one, press A to browse";
     return currentMount_ + "  -  " + currentPath_;
 }
 
@@ -488,6 +488,12 @@ bool UsbDirectoryProvider::commitSelection(const FileBrowserItem& item,
     browserSession().lastSource = 2;
     browserSession().hasLastSource = true;
     return true;
+}
+
+bool UsbDirectoryProvider::playbackPath(const FileBrowserItem& item,
+                                        std::string& outPath) const {
+    outPath = item.fullPath;
+    return !item.isDirectory && !outPath.empty();
 }
 
 bool UsbDirectoryProvider::restore(std::vector<FileBrowserItem>& out,

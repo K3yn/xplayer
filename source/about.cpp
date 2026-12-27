@@ -5,7 +5,7 @@
 #include <string>
 
 #include "UIFonts.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 #include "About.h"
 #include "XPlayerStyle.h"
 #include "xplayer_images.h"
@@ -15,51 +15,31 @@
 namespace {
 
 int selectAboutPresetSize(int preset, int smallSize, int mediumSize, int largeSize) {
-    switch (preset) {
-        case InterfaceFontSizeSmall:
-            return smallSize;
-        case InterfaceFontSizeLarge:
-            return largeSize;
-        case InterfaceFontSizeMedium:
-        default:
-            return mediumSize;
-    }
+    return interfaceFontSizeForPreset(preset, smallSize, mediumSize, largeSize);
 }
 
 int aboutFallbackTitleFontSize(int preset) {
-    return selectAboutPresetSize(preset, 40, 42, 44);
-}
-
-int aboutHeaderFontSize(int preset) {
-    return selectAboutPresetSize(preset, 36, 38, 40);
+    return selectAboutPresetSize(preset, 44, 46, 48);
 }
 
 int aboutTabFontSize(int preset) {
-    return selectAboutPresetSize(preset, 20, 22, 24);
+    return selectAboutPresetSize(preset, 32, 36, 40);
 }
 
 int aboutSectionHeadingFontSize(int preset) {
-    return selectAboutPresetSize(preset, 20, 22, 24);
+    return selectAboutPresetSize(preset, 24, 26, 28);
 }
 
 int aboutVersionFontSize(int preset) {
-    return selectAboutPresetSize(preset, 18, 20, 22);
+    return selectAboutPresetSize(preset, 22, 24, 26);
 }
 
 int aboutBodyFontSize(int preset) {
-    return selectAboutPresetSize(preset, 16, 18, 20);
+    return selectAboutPresetSize(preset, 20, 22, 24);
 }
 
 int aboutHintFontSize(int preset) {
-    return selectAboutPresetSize(preset, 16, 18, 20);
-}
-
-int aboutDisclaimerTextFontSize(int preset) {
-    return selectAboutPresetSize(preset, 14, 16, 18);
-}
-
-int aboutReqTextFontSize(int preset) {
-    return selectAboutPresetSize(preset, 14, 16, 18);
+    return selectAboutPresetSize(preset, 20, 22, 24);
 }
 
 const char* activeFontPathOrNull() {
@@ -101,13 +81,14 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
     int selectedTab = 0;
     bool exitSelected = false;
 
-    constexpr int tabsX = 190;
-    constexpr int tabsY = 245;
-    constexpr int tabWidth = 289;
-    constexpr int tabHeight = 55;
+    constexpr int tabsX = 153;
+    constexpr int tabsY = 225;
+    constexpr int tabWidth = 314;
+    constexpr int tabHeight = 66;
     constexpr int tabGap = 16;
 
     while (appletMainLoop()) {
+        refreshInterfaceConfigIfFileChanged();
         padUpdate(&pad);
 
         const u64 buttons = padGetButtons(&pad);
@@ -200,17 +181,17 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
             }
         }
 
-        const int sizePreset = getSavedInterfaceFontSizePreset();
+        const int sizePreset = getActiveInterfaceFontSizePreset();
         const char* fontPath = activeFontPathOrNull();
 
-        const int headerFontSize = aboutHeaderFontSize(sizePreset);
+        const int headerFontSize = interfaceFontSizeForPreset(sizePreset, 50, 54, 58);
         const int fallbackTitleSize = aboutFallbackTitleFontSize(sizePreset);
         const int tabFontSize = aboutTabFontSize(sizePreset);
         const int reqTabFontSize = aboutTabFontSize(sizePreset);
         const int sectionHeadingSize = aboutSectionHeadingFontSize(sizePreset);
         const int bodyTextSize = aboutBodyFontSize(sizePreset);
-        const int disclaimerTextSize = aboutDisclaimerTextFontSize(sizePreset);
-        const int reqTextSize = aboutReqTextFontSize(sizePreset);
+        const int disclaimerTextSize = aboutBodyFontSize(sizePreset);
+        const int reqTextSize = aboutBodyFontSize(sizePreset);
         const int versionFontSize = aboutVersionFontSize(sizePreset);
         const int hintFontSize = aboutHintFontSize(sizePreset);
 
@@ -222,7 +203,7 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
         drawXPlayerBrowserFrame(renderer, {24, 16, 1232, 688}, 5);
 
         drawUITextStyled(renderer, "ABOUT", fontPath,
-                         70, 58, headerFontSize,
+                         48, 18, headerFontSize,
                          theme.accentBlue, true, UITextAlign::Left, -1);
 
         if (titleImageLoaded) {
@@ -236,10 +217,9 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
                              UITextAlign::CenterAtX, 640);
         }
 
-        const SDL_Rect panelRect = {160, 220, 960, 390};
+        const SDL_Rect panelRect = {128, 200, 1024, 440};
 
-        SDL_SetRenderDrawColor(renderer, 24, 32, 48, 255);
-        SDL_RenderFillRect(renderer, &panelRect);
+        drawInterfacePanelFill(renderer, panelRect, 24, 32, 48);
 
         drawXPlayerBrowserFrame(renderer, panelRect, 4);
 
@@ -270,25 +250,25 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
         const int reqLabelY =
             tabsY + std::max(8, (tabHeight - reqTabFontSize) / 2 - 2);
 
-        drawUITextStyled(renderer, "CREDITS", fontPath,
+        drawUITextStyled(renderer, "Credits", fontPath,
                          tabs[0].x + tabWidth / 2, tabLabelY, tabFontSize,
                          tabTextColor, true,
                          UITextAlign::CenterAtX,
                          tabs[0].x + tabWidth / 2);
 
-        drawUITextStyled(renderer, "DISCLAIMER", fontPath,
+        drawUITextStyled(renderer, "Disclaimer", fontPath,
                          tabs[1].x + tabWidth / 2, tabLabelY, tabFontSize,
                          tabTextColor, true,
                          UITextAlign::CenterAtX,
                          tabs[1].x + tabWidth / 2);
 
-        drawUITextStyled(renderer, "REQUIREMENTS", fontPath,
+        drawUITextStyled(renderer, "Requirements", fontPath,
                          tabs[2].x + tabWidth / 2, reqLabelY, reqTabFontSize,
                          tabTextColor, true,
                          UITextAlign::CenterAtX,
                          tabs[2].x + tabWidth / 2);
 
-        SDL_Rect headingRule = {190, 312, 900, 3};
+        SDL_Rect headingRule = {152, 292, 976, 3};
 
         drawXPlayerGradientRect(renderer, headingRule,
                                 theme.accentBlue, theme.accentRed);
@@ -297,7 +277,7 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
         const SDL_Color headingColor = theme.accentBlue;
 
         if (selectedTab == 0) {
-            int y = 354;
+            int y = 334;
 
             const int headGap = std::max(20, sectionHeadingSize + 2);
             const int bodyGap = std::max(20, bodyTextSize + 3);
@@ -381,13 +361,13 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
 
             for (int i = 0; i < lineCount; ++i) {
                 drawUITextStyled(renderer, disclaimerLines[i], fontPath,
-                                 640, 362 + i * lineStep, disclaimerTextSize,
+                                 640, 342 + i * lineStep, disclaimerTextSize,
                                  contentColor, false,
                                  UITextAlign::CenterAtX, 640);
             }
         }
         else {
-            const int reqHeadingY = 358;
+            const int reqHeadingY = 338;
 
             drawUITextStyled(renderer,
                              "TITLE OVERRIDE IS STRONGLY RECOMMENDED",
@@ -425,10 +405,10 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
 
         const SDL_Color versionColor = {170, 185, 205, 255};
 
-        drawUITextStyled(renderer, "Version 0.3", fontPath,
-                         640, 622, versionFontSize,
+        drawUITextStyled(renderer, "Version 0.4", fontPath,
+                         panelRect.x + panelRect.w - 20, panelRect.y + panelRect.h - versionFontSize - 16, versionFontSize,
                          versionColor, false,
-                         UITextAlign::CenterAtX, 640);
+                         UITextAlign::Right, panelRect.x + panelRect.w - 20);
 
         // Icono Exit: esquina inferior derecha.
         SDL_SetRenderDrawColor(renderer, 16, 23, 38, 255);
@@ -449,10 +429,10 @@ void showAbout(SDL_Renderer* renderer, PadState& pad) {
 
         drawXPlayerExitIcon(renderer, aboutExitIconRect, exitSelected);
 
-        const SDL_Color hintColor = {255, 255, 255, 255};
+        const SDL_Color hintColor = {160, 178, 202, 255};
 
         drawUITextStyled(renderer,
-                         "LEFT / RIGHT or L / R to change tab   -   A to select   -   B to return",
+                         "L/R: Change Tab   -   B: Back",
                          fontPath, 640, 660, hintFontSize,
                          hintColor, false,
                          UITextAlign::CenterAtX, 640);

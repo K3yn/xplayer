@@ -70,7 +70,6 @@ private:
     int scrollOffset_ = 0;
     std::string previewMessage_;
     std::string actionError_;
-    std::string debugMessage_ = "Browser ready";
     std::string viewKeyValue_;
     std::string lastFocusedItemKey_;
     Uint32 focusStartTick_ = 0;

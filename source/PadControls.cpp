@@ -1,18 +1,27 @@
 #include "PadControls.h"
 #include "MediaPlayer.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 #include "DrawControls.h"
-#include "PlaybackConfig.h"
+#include "Config/PlaybackConfig.h"
+#include "Player/PlayerInput.h"
 
 #include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
 #include <switch.h>
 #include <SDL2/SDL.h>
 #include <stdint.h>
 
 extern void setPlaybackSpeedValue(PlayerResources& p, PlaybackState& playback, float newSpeed);
 extern SpeedDropdownState& getSpeedDropdownState();
+extern const std::vector<std::pair<int, const char*>>& getPlaybackAspectOptions();
+extern int findPlaybackAspectOptionIndex(int aspectMode);
 
 static Uint32 gSpeedDropdownHoldUntil = 0;
+static bool gAspectDropdownOpen = false;
+static int gAspectDropdownSelectedIndex = 0;
+static Uint32 gAspectDropdownLastInteractionTime = 0;
 
 Uint32 getSpeedDropdownHoldUntil() {
     return gSpeedDropdownHoldUntil;
@@ -20,6 +29,74 @@ Uint32 getSpeedDropdownHoldUntil() {
 
 void setSpeedDropdownHoldMs(Uint32 holdMs) {
     gSpeedDropdownHoldUntil = holdMs == 0 ? 0 : SDL_GetTicks() + holdMs;
+}
+
+bool isAspectDropdownOpen() {
+    return gAspectDropdownOpen;
+}
+
+void setAspectDropdownOpen(bool open) {
+    gAspectDropdownOpen = open;
+    if (open)
+        gAspectDropdownLastInteractionTime = SDL_GetTicks();
+    else
+        gAspectDropdownLastInteractionTime = 0;
+}
+
+int getAspectDropdownSelectedIndex() {
+    return gAspectDropdownSelectedIndex;
+}
+
+void setAspectDropdownSelectedIndex(int idx) {
+    gAspectDropdownSelectedIndex = idx;
+}
+
+void touchAspectDropdownInteraction(Uint32 now) {
+    gAspectDropdownLastInteractionTime = now;
+}
+
+void updateAspectDropdownTimeout(Uint32 now, Uint32 autoHideDelayMs) {
+    if (!gAspectDropdownOpen)
+        return;
+
+    if (autoHideDelayMs > 0 &&
+        gAspectDropdownLastInteractionTime != 0 &&
+        now - gAspectDropdownLastInteractionTime >= autoHideDelayMs) {
+        gAspectDropdownOpen = false;
+        gAspectDropdownLastInteractionTime = 0;
+    }
+}
+
+void openAspectDropdown(PlaybackState& playback) {
+    const Uint32 now = SDL_GetTicks();
+    gAspectDropdownOpen = true;
+    gAspectDropdownSelectedIndex = findPlaybackAspectOptionIndex(playbackAspectRatio());
+    gAspectDropdownLastInteractionTime = now;
+    playback.barVisible = true;
+    playback.barLastInteractionTime = now;
+    playback.padControlLastInteractionTime = now;
+}
+
+void applyAspectSelection(PlaybackState& playback, int optionIndex) {
+    const auto& aspects = getPlaybackAspectOptions();
+    if (aspects.empty())
+        return;
+
+    const int idx = std::clamp(optionIndex, 0, static_cast<int>(aspects.size()) - 1);
+    const int mode = aspects[idx].first;
+    const char* label = aspects[idx].second;
+
+    playbackSetAspectRatio(mode);
+    gAspectDropdownSelectedIndex = idx;
+    gAspectDropdownOpen = false;
+    gAspectDropdownLastInteractionTime = 0;
+
+    const Uint32 now = SDL_GetTicks();
+    playback.trackNotificationText = std::string("Aspect: ") + label;
+    playback.trackNotificationTimer = now;
+    playback.barVisible = true;
+    playback.barLastInteractionTime = now;
+    playback.padControlLastInteractionTime = now;
 }
 
 // ------------------------------------------------------------
@@ -78,8 +155,16 @@ static int getMuteFocusIndex(const PlayerResources& p) {
     return getSubtitleFocusIndex(p) + (hasSubtitles(p) ? 1 : 0);
 }
 
-static int getBrightnessFocusIndex(const PlayerResources& p) {
+static int getAspectFocusIndex(const PlayerResources& p) {
     return getMuteFocusIndex(p) + 1;
+}
+
+static int getRotateFocusIndex(const PlayerResources& p) {
+    return getAspectFocusIndex(p) + 1;
+}
+
+static int getBrightnessFocusIndex(const PlayerResources& p) {
+    return getRotateFocusIndex(p) + 1;
 }
 
 static int getPlaybackControlCount(const PlayerResources& p) {
@@ -122,6 +207,8 @@ static void hideAllPlaybackControls(PlaybackState& playback) {
     SpeedDropdownState& dropdown = getSpeedDropdownState();
     dropdown.open = false;
     gSpeedDropdownHoldUntil = 0;
+    gAspectDropdownOpen = false;
+    gAspectDropdownLastInteractionTime = 0;
 
     playback.padControlNavigationActive = false;
     playback.padControlAdjustMode = false;
@@ -144,6 +231,8 @@ static void openSpeedDropdown(PlaybackState& playback) {
     dropdown.selectedIndex = findPlaybackSpeedOptionIndex(playback.playbackSpeed);
     dropdown.lastInteractionTime = SDL_GetTicks();
     gSpeedDropdownHoldUntil = 0;
+    gAspectDropdownOpen = false;
+    gAspectDropdownLastInteractionTime = 0;
     playback.barVisible = true;
     playback.barLastInteractionTime = dropdown.lastInteractionTime;
     playback.padControlLastInteractionTime = dropdown.lastInteractionTime;
@@ -211,7 +300,121 @@ static void executeFocusedPlaybackControl(
 
     if (index == getMuteFocusIndex(p)) {
         playback.toggleMute(SDL_GetTicks());
+        return;
     }
+
+    if (index == getAspectFocusIndex(p)) {
+        openAspectDropdown(playback);
+        return;
+    }
+
+    if (index == getRotateFocusIndex(p)) {
+        const int next = (playbackVideoRotation() + 1) % XPlayerVideoRotationCount;
+        playbackSetVideoRotation(next);
+        playback.trackNotificationText =
+            std::string("Rotation: ") + playbackVideoRotationLabel(next);
+        playback.trackNotificationTimer = SDL_GetTicks();
+        return;
+    }
+}
+
+static void rotatePadDirectionForUI(u64& buttons, HidAnalogStickState& stick,
+                                     bool allowPhysicalRemap = true) {
+    const int deg = playbackVideoRotationDegrees();
+    if (deg == 0)
+        return;
+    const bool pUp = (buttons & HidNpadButton_Up) != 0;
+    const bool pDown = (buttons & HidNpadButton_Down) != 0;
+    const bool pLeft = (buttons & HidNpadButton_Left) != 0;
+    const bool pRight = (buttons & HidNpadButton_Right) != 0;
+    bool lUp = pUp, lDown = pDown, lLeft = pLeft, lRight = pRight;
+    const s32 sx = stick.x;
+    const s32 sy = stick.y;
+    s32 lx = sx, ly = sy;
+    switch (deg) {
+        case 90:
+            // Stick: invertido (solo 90°).
+            lx = -sy; ly = sx;
+            // Botones del mando izquierdo -> A/B/X/Y (solo 90°).
+            buttons &= ~(HidNpadButton_Up | HidNpadButton_Down |
+                         HidNpadButton_Left | HidNpadButton_Right);
+            if (pUp)    buttons |= HidNpadButton_Y;
+            if (pDown)  buttons |= HidNpadButton_A;
+            if (pRight) buttons |= HidNpadButton_X;
+            if (pLeft)  buttons |= HidNpadButton_B;
+            stick.x = lx;
+            stick.y = ly;
+            return;
+        case 180: {
+            // Stick: mantiene lo que ya va bien en 180°.
+            lx = -sx; ly = -sy;
+            const bool pA = (buttons & HidNpadButton_A) != 0;
+            const bool pB = (buttons & HidNpadButton_B) != 0;
+            const bool pY = (buttons & HidNpadButton_Y) != 0;
+            // Botones: asignados al mando izquierdo.
+            buttons &= ~(HidNpadButton_Up | HidNpadButton_Down |
+                         HidNpadButton_Left | HidNpadButton_Right);
+            if (pLeft)  buttons |= HidNpadButton_A;
+            if (pRight) buttons |= HidNpadButton_Y;
+            if (pUp)    buttons |= HidNpadButton_B;
+            if (pDown)  buttons |= HidNpadButton_X;
+            if (allowPhysicalRemap) {
+                // Botones físicos A/B/X/Y (mando derecho) según pedido.
+                buttons &= ~(HidNpadButton_A | HidNpadButton_B |
+                             HidNpadButton_X | HidNpadButton_Y);
+                if (pA) buttons |= HidNpadButton_Left;   // seek izquierda
+                if (pY) buttons |= HidNpadButton_Right;  // seek derecha
+                if (pB) buttons |= HidNpadButton_B;      // mostrar controles
+                // pX -> nada
+                // Reaplicar ABXY producidos por cruceta izquierda.
+                if (pLeft)  buttons |= HidNpadButton_A;
+                if (pRight) buttons |= HidNpadButton_Y;
+                if (pUp)    buttons |= HidNpadButton_B;
+                if (pDown)  buttons |= HidNpadButton_X;
+            }
+            stick.x = lx;
+            stick.y = ly;
+            return;
+        }
+        case 270: {
+            // Stick: invertido (como quedó ajustado).
+            lx = sy; ly = -sx;
+            // Cruceta: rotación normal.
+            lUp = pLeft; lDown = pRight; lLeft = pDown; lRight = pUp;
+            buttons &= ~(HidNpadButton_Up | HidNpadButton_Down |
+                         HidNpadButton_Left | HidNpadButton_Right);
+            if (lUp) buttons |= HidNpadButton_Up;
+            if (lDown) buttons |= HidNpadButton_Down;
+            if (lLeft) buttons |= HidNpadButton_Left;
+            if (lRight) buttons |= HidNpadButton_Right;
+            // Botones físicos A/B/X/Y (mando derecho): Y->X, X->A, B->Y, A->B.
+            if (allowPhysicalRemap) {
+                const bool pA = (buttons & HidNpadButton_A) != 0;
+                const bool pB = (buttons & HidNpadButton_B) != 0;
+                const bool pX = (buttons & HidNpadButton_X) != 0;
+                const bool pY = (buttons & HidNpadButton_Y) != 0;
+                buttons &= ~(HidNpadButton_A | HidNpadButton_B |
+                             HidNpadButton_X | HidNpadButton_Y);
+                if (pY) buttons |= HidNpadButton_X;
+                if (pX) buttons |= HidNpadButton_A;
+                if (pB) buttons |= HidNpadButton_Y;
+                if (pA) buttons |= HidNpadButton_B;
+            }
+            stick.x = lx;
+            stick.y = ly;
+            return;
+        }
+        default:
+            return;
+    }
+    buttons &= ~(HidNpadButton_Up | HidNpadButton_Down |
+                 HidNpadButton_Left | HidNpadButton_Right);
+    if (lUp) buttons |= HidNpadButton_Up;
+    if (lDown) buttons |= HidNpadButton_Down;
+    if (lLeft) buttons |= HidNpadButton_Left;
+    if (lRight) buttons |= HidNpadButton_Right;
+    stick.x = lx;
+    stick.y = ly;
 }
 
 void processPadInput(
@@ -224,13 +427,106 @@ void processPadInput(
 ) {
     padUpdate(&pad);
 
-    const u64 buttons = padGetButtonsDown(&pad);
-    const u64 buttonsHeld = padGetButtons(&pad);
-    const HidAnalogStickState debugStick = padGetStickPos(&pad, 0);
+    u64 buttons = padGetButtonsDown(&pad);
+    u64 buttonsHeld = padGetButtons(&pad);
+    const int rotDeg = playbackVideoRotationDegrees();
+    // 0°: sin tocar. 90°: usar stick izquierdo (queda abajo al girar la consola).
+    // 180°/270°: de momento stick derecho.
+    const int stickIndex = (rotDeg == 0 || rotDeg == 90) ? 0 : 1;
+    HidAnalogStickState debugStick = padGetStickPos(&pad, stickIndex);
 
     debug.padButtonsHeld = buttonsHeld;
     debug.stickLeftX = debugStick.x;
     debug.stickLeftY = debugStick.y;
+
+    // 180°: B muestra controles (no salir) en reproducción normal.
+    if (!playback.resumePromptActive &&
+        playbackVideoRotationDegrees() == 180 && (buttons & HidNpadButton_B)) {
+        buttons &= ~HidNpadButton_B;
+        playback.barVisible = true;
+        playback.barLastInteractionTime = SDL_GetTicks();
+        playback.padControlLastInteractionTime = playback.barLastInteractionTime;
+    }
+
+    const bool allowPhysicalRemap = !playback.resumePromptActive;
+    rotatePadDirectionForUI(buttons, debugStick, allowPhysicalRemap);
+    {
+        HidAnalogStickState dummyStick = {};
+        rotatePadDirectionForUI(buttonsHeld, dummyStick, allowPhysicalRemap);
+    }
+
+    if (playback.resumePromptActive) {
+        if (buttons & (HidNpadButton_Left | HidNpadButton_Up))
+            playback.resumePromptChoiceResume = true;
+        else if (buttons & (HidNpadButton_Right | HidNpadButton_Down))
+            playback.resumePromptChoiceResume = false;
+
+        if (buttons & HidNpadButton_Plus) {
+            backToMenu = true;
+            playback.running = false;
+        } else if (buttons & HidNpadButton_B) {
+            backToBrowser = true;
+            playback.running = false;
+        } else if (buttons & HidNpadButton_A) {
+            resolvePlaybackResumePrompt(
+                p, playback, playback.resumePromptChoiceResume);
+        }
+        return;
+    }
+
+    // --------------------------------------------------------
+    // DESPLEGABLE DE RELACION DE ASPECTO
+    // --------------------------------------------------------
+
+    if (gAspectDropdownOpen) {
+        const auto& aspects = getPlaybackAspectOptions();
+        const int totalAspects = static_cast<int>(aspects.size());
+        const Uint32 now = SDL_GetTicks();
+
+        if (playback.screenLocked) {
+            gAspectDropdownOpen = false;
+            gAspectDropdownLastInteractionTime = 0;
+            return;
+        }
+
+        if (buttons & HidNpadButton_Minus) {
+            hideAllPlaybackControls(playback);
+            return;
+        }
+
+        if (buttons & HidNpadButton_B) {
+            gAspectDropdownOpen = false;
+            gAspectDropdownLastInteractionTime = 0;
+            playback.barVisible = true;
+            playback.barLastInteractionTime = now;
+            playback.padControlLastInteractionTime = now;
+            return;
+        }
+
+        if (totalAspects > 0) {
+            if ((buttons & HidNpadButton_Up) || debugStick.y > 16000) {
+                gAspectDropdownSelectedIndex =
+                    (gAspectDropdownSelectedIndex - 1 + totalAspects) % totalAspects;
+                gAspectDropdownLastInteractionTime = now;
+                playback.barVisible = true;
+                playback.barLastInteractionTime = now;
+                playback.padControlLastInteractionTime = now;
+            } else if ((buttons & HidNpadButton_Down) || debugStick.y < -16000) {
+                gAspectDropdownSelectedIndex =
+                    (gAspectDropdownSelectedIndex + 1) % totalAspects;
+                gAspectDropdownLastInteractionTime = now;
+                playback.barVisible = true;
+                playback.barLastInteractionTime = now;
+                playback.padControlLastInteractionTime = now;
+            }
+
+            if (buttons & HidNpadButton_A) {
+                applyAspectSelection(playback, gAspectDropdownSelectedIndex);
+            }
+        }
+
+        return;
+    }
 
     // --------------------------------------------------------
     // DESPLEGABLE DE VELOCIDAD DE REPRODUCCION
@@ -395,20 +691,27 @@ void processPadInput(
     }
 
     // --------------------------------------------------------
-    // CICLO DE DEPURACION
+    // INTERRUPTORES DE LOS PANELES DE DEPURACION
+    // Y abre/cierra el panel 1, X abre/cierra el panel 2.
+    // displayMode es unico, asi que nunca estan los dos a la vez.
     // --------------------------------------------------------
 
-    if (buttons & HidNpadButton_Y) {
+    if (buttons & (HidNpadButton_Y | HidNpadButton_X)) {
         if (isDebugRawModalOpen())
             toggleDebugRawModal(0);
 
-        debug.displayMode = (debug.displayMode + 1) % 3;
-        debug.visible = (debug.displayMode == 2);
+        if (buttons & HidNpadButton_Y) {
+            debug.displayMode = (debug.displayMode == 1) ? 0 : 1;
+        } else {
+            debug.displayMode = (debug.displayMode == 2) ? 0 : 2;
 
-        if (debug.displayMode == 2) {
-            debug.cursorX = 700;
-            debug.cursorY = 170;
+            if (debug.displayMode == 2) {
+                debug.cursorX = 700;
+                debug.cursorY = 170;
+            }
         }
+
+        debug.visible = (debug.displayMode == 2);
     }
 
     // --------------------------------------------------------
@@ -704,7 +1007,8 @@ void processPadInput(
             playback.switchStatusVisible ||
             playback.volumeBarTimer > 0 ||
             playback.brightnessBarTimer > 0 ||
-            getSpeedDropdownState().open;
+            getSpeedDropdownState().open ||
+            gAspectDropdownOpen;
 
         if (anyHudOpen) {
             hideAllPlaybackControls(playback);
@@ -791,14 +1095,19 @@ void processPadInput(
                      now - playback.padControlNextNavTick
                  ) >= 0) {
 
-            constexpr float ADJUST_STEP = 0.025f;
+            const int maxVol = playbackAudioMaxVolume();
+            float volumeStep = 0.06f;
+            if (maxVol > 160) volumeStep = 0.12f;
+            else if (maxVol > 140) volumeStep = 0.10f;
+            else if (maxVol > 100) volumeStep = 0.08f;
+            const float adjustStep = adjustingVolume ? volumeStep : 0.025f;
 
             if (adjustingVolume) {
-                playback.setVolume(playback.volumeLevel + adjustDirection * ADJUST_STEP, now);
+                playback.setVolume(playback.volumeLevel + adjustDirection * adjustStep, now);
             }
             else {
                 playback.brightnessLevel = std::clamp(
-                    playback.brightnessLevel + adjustDirection * ADJUST_STEP,
+                    playback.brightnessLevel + adjustDirection * adjustStep,
                     0.0f,
                     1.0f
                 );
@@ -916,6 +1225,7 @@ void processPadInput(
             }
 
             if (speedDropdown.open ||
+                gAspectDropdownOpen ||
                 getTrackSelectorType() != TrackSelectorType::None)
                 return;
 

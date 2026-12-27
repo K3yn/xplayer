@@ -1,12 +1,15 @@
 #include "Player/TrackLayout.h"
 #include "DrawControls.h"
 #include "UIFonts.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
+#include "Config/PlaybackConfig.h"
 
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 constexpr int kSpeedRowHeight = 38;
@@ -14,6 +17,11 @@ constexpr int kSpeedRowGap = 4;
 constexpr int kSpeedPadX = 12;
 constexpr int kSpeedPadY = 10;
 constexpr int kSpeedPanelWidth = 132;
+constexpr int kAspectRowHeight = 36;
+constexpr int kAspectRowGap = 4;
+constexpr int kAspectPadX = 10;
+constexpr int kAspectPadY = 10;
+constexpr int kAspectPanelWidth = 104;
 constexpr std::size_t kMaxTrackLabelChars = 24;
 
 std::string formatTrackLabelMax26(const std::string& label) {
@@ -348,8 +356,10 @@ void drawCircularControl(SDL_Renderer* renderer, int cx, int cy, int baseRadius,
         SDL_RenderDrawPoint(renderer, bx, by);
     }
 
+    const float maxLevel = (isVolume ? (playbackAudioMaxVolume() / 100.0f) : 1.0f);
+    const float arcLevel = std::clamp(level / std::max(0.01f, maxLevel), 0.0f, 1.0f);
     double totalAngle = 2 * 3.14159265;
-    double activeAngleLimit = totalAngle * level;
+    double activeAngleLimit = totalAngle * arcLevel;
     double startAngle = 3.14159265 / 2.0;
 
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
@@ -720,4 +730,121 @@ bool handleSpeedDropdownTouch(int outputW,
     }
 
     return false;
+}
+
+const std::vector<std::pair<int, const char*>>& getPlaybackAspectOptions() {
+    static const std::vector<std::pair<int, const char*>> kAspects = {
+        { XPlayerAspectAuto,    "Auto" },
+        { XPlayerAspectFit,     "Fit" },
+        { XPlayerAspectStretch, "Stretch" },
+        { XPlayerAspect16_9,    "16:9" },
+        { XPlayerAspect4_3,     "4:3" }
+    };
+    return kAspects;
+}
+
+int findPlaybackAspectOptionIndex(int aspectMode) {
+    const auto& aspects = getPlaybackAspectOptions();
+    for (int i = 0; i < static_cast<int>(aspects.size()); ++i) {
+        if (aspects[i].first == aspectMode)
+            return i;
+    }
+    return 0;
+}
+
+SDL_Rect getAspectDropdownPanelRect(int outputW, int buttonY, int aspectX, int optionCount) {
+    const int count = std::max(1, optionCount);
+    const int listH = count * kAspectRowHeight + (count - 1) * kAspectRowGap;
+    const int panelW = std::min(kAspectPanelWidth, std::max(76, outputW - 32));
+    const int panelH = listH + kAspectPadY * 2;
+    const int buttonCenterX = aspectX + 16;
+    const int rawX = buttonCenterX - panelW / 2;
+    const int panelX = std::clamp(rawX, 16, std::max(16, outputW - panelW - 16));
+    const int panelY = std::max(16, buttonY - panelH - 8);
+    return SDL_Rect{panelX, panelY, panelW, panelH};
+}
+
+int getAspectDropdownOptionAt(int outputW, int buttonY, int aspectX,
+                              int optionCount, int px, int py) {
+    const SDL_Rect panel = getAspectDropdownPanelRect(outputW, buttonY, aspectX, optionCount);
+    if (px < panel.x || px > panel.x + panel.w ||
+        py < panel.y || py > panel.y + panel.h)
+        return -1;
+
+    const int listTop = panel.y + kAspectPadY;
+    for (int i = 0; i < optionCount; ++i) {
+        const int rowY = listTop + i * (kAspectRowHeight + kAspectRowGap);
+        if (py >= rowY && py <= rowY + kAspectRowHeight)
+            return i;
+    }
+
+    // Dentro del panel pero entre filas: seleccionar la más cercana.
+    const int listH = optionCount * kAspectRowHeight + (optionCount - 1) * kAspectRowGap;
+    const int relY = std::clamp(py - listTop, 0, std::max(0, listH - 1));
+    const int idx = std::clamp(relY / (kAspectRowHeight + kAspectRowGap), 0, optionCount - 1);
+    return idx;
+}
+
+void drawAspectDropdownWindow(SDL_Renderer* renderer,
+                              int outputW,
+                              int buttonY,
+                              int aspectX,
+                              int selectedIndex,
+                              int activeAspectMode) {
+    if (!renderer || outputW <= 0)
+        return;
+
+    const auto& aspects = getPlaybackAspectOptions();
+    const int count = static_cast<int>(aspects.size());
+    if (count <= 0)
+        return;
+
+    SDL_BlendMode previousBlendMode;
+    SDL_Color previousDrawColor;
+
+    SDL_GetRenderDrawBlendMode(renderer, &previousBlendMode);
+    SDL_GetRenderDrawColor(renderer,
+                           &previousDrawColor.r,
+                           &previousDrawColor.g,
+                           &previousDrawColor.b,
+                           &previousDrawColor.a);
+
+    const SDL_Rect panel = getAspectDropdownPanelRect(outputW, buttonY, aspectX, count);
+
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 18, 23, 36, 245);
+    SDL_RenderFillRect(renderer, &panel);
+
+    SDL_SetRenderDrawColor(renderer, 75, 105, 155, 255);
+    SDL_RenderDrawRect(renderer, &panel);
+
+    const int listX = panel.x + kAspectPadX;
+    const int listW = panel.w - kAspectPadX * 2;
+    const int listTop = panel.y + kAspectPadY;
+
+    for (int i = 0; i < count; ++i) {
+        const int rowY = listTop + i * (kAspectRowHeight + kAspectRowGap);
+        const bool highlighted = (i == selectedIndex);
+        const bool isActive = (aspects[i].first == activeAspectMode);
+
+        if (highlighted) {
+            SDL_Rect rowRect = { listX, rowY, listW, kAspectRowHeight };
+            SDL_SetRenderDrawColor(renderer, 45, 85, 145, 235);
+            SDL_RenderFillRect(renderer, &rowRect);
+        }
+
+        const SDL_Color color = isActive
+            ? SDL_Color{70, 220, 145, 255}
+            : SDL_Color{255, 255, 255, 255};
+
+        drawUITextCenteredAt(renderer, aspects[i].second,
+                             listX + listW / 2, rowY + 7, 20, color);
+    }
+
+    SDL_SetRenderDrawBlendMode(renderer, previousBlendMode);
+    SDL_SetRenderDrawColor(renderer,
+                           previousDrawColor.r,
+                           previousDrawColor.g,
+                           previousDrawColor.b,
+                           previousDrawColor.a);
 }

@@ -1,8 +1,9 @@
 #include "PlayerUI.h"
 
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 #include "DrawControls.h"
 #include "PlaybackConfig.h"
+#include "Player/PlaybackResumePrompt.h"
 #include "Player/PlayerUIWidgets.h"
 #include "Player/PlayerScreenshot.h"
 #include "Player/PlayerSystemStatus.h"
@@ -13,8 +14,20 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
+#include <vector>
 
 extern SpeedDropdownState& getSpeedDropdownState();
+extern bool isAspectDropdownOpen();
+extern int getAspectDropdownSelectedIndex();
+extern const std::vector<std::pair<int, const char*>>& getPlaybackAspectOptions();
+extern void drawAspectDropdownWindow(SDL_Renderer* renderer,
+                                     int outputW,
+                                     int buttonY,
+                                     int aspectX,
+                                     int selectedIndex,
+                                     int activeAspectMode);
+extern void updateAspectDropdownTimeout(Uint32 now, Uint32 autoHideDelayMs);
 
 bool initializePlayerStatusServices() {
     return initializeSystemStatusServices();
@@ -78,8 +91,16 @@ int uiMuteFocusIndex(const PlayerResources& p) {
     return uiSubtitleFocusIndex(p) + (uiHasSubtitles(p) ? 1 : 0);
 }
 
-int uiBrightnessFocusIndex(const PlayerResources& p) {
+int uiAspectFocusIndex(const PlayerResources& p) {
     return uiMuteFocusIndex(p) + 1;
+}
+
+int uiRotateFocusIndex(const PlayerResources& p) {
+    return uiAspectFocusIndex(p) + 1;
+}
+
+int uiBrightnessFocusIndex(const PlayerResources& p) {
+    return uiRotateFocusIndex(p) + 1;
 }
 
 bool isEffectivelyMuted(const PlaybackState& playback) {
@@ -127,6 +148,10 @@ void drawMuteBarIcon(SDL_Renderer* renderer, int x, int y, int size,
 
 } // namespace
 
+static SDL_Texture* sUiRotationTexture = nullptr;
+static int sUiRotationTexW = 0;
+static int sUiRotationTexH = 0;
+
 bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playback,
                     int outputW, int outputH) {
     if (!p.renderer || outputW <= 0 || outputH <= 0)
@@ -152,25 +177,76 @@ bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playbac
         }
     }
 
+    const int screenW = outputW;
+    const int screenH = outputH;
+    const int rotationDeg = playbackVideoRotationDegrees();
+    const int displayDeg = (360 - (rotationDeg % 360)) % 360;
+    const bool rotateUI = (displayDeg != 0);
+    int uiW = screenW;
+    int uiH = screenH;
+    if (displayDeg == 90 || displayDeg == 270) {
+        uiW = screenH;
+        uiH = screenW;
+    }
+    SDL_Texture* previousTarget = nullptr;
+    bool uiTargetActive = false;
+    if (rotateUI) {
+        if (!sUiRotationTexture || sUiRotationTexW != uiW || sUiRotationTexH != uiH) {
+            if (sUiRotationTexture) {
+                SDL_DestroyTexture(sUiRotationTexture);
+                sUiRotationTexture = nullptr;
+            }
+            sUiRotationTexture = SDL_CreateTexture(
+                p.renderer, SDL_PIXELFORMAT_RGBA8888,
+                SDL_TEXTUREACCESS_TARGET, uiW, uiH);
+            sUiRotationTexW = uiW;
+            sUiRotationTexH = uiH;
+            if (sUiRotationTexture)
+                SDL_SetTextureBlendMode(sUiRotationTexture, SDL_BLENDMODE_BLEND);
+        }
+        if (sUiRotationTexture) {
+            previousTarget = SDL_GetRenderTarget(p.renderer);
+            if (SDL_SetRenderTarget(p.renderer, sUiRotationTexture) == 0) {
+                uiTargetActive = true;
+                SDL_SetRenderDrawBlendMode(p.renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(p.renderer, 0, 0, 0, 0);
+                SDL_RenderClear(p.renderer);
+                SDL_RenderSetViewport(p.renderer, nullptr);
+                SDL_RenderSetClipRect(p.renderer, nullptr);
+                outputW = uiW;
+                outputH = uiH;
+            }
+        }
+    }
+
+    updateAspectDropdownTimeout(now, autoHideDelayMs);
+
     SpeedDropdownState& speedDropdown = getSpeedDropdownState();
+    const bool aspectOpen = isAspectDropdownOpen();
     if (playback.screenLocked)
         speedDropdown.open = false;
 
     if (playback.barVisible &&
         !playback.padControlNavigationActive &&
         !speedDropdown.open &&
+        !aspectOpen &&
         autoHideDelayMs > 0 &&
         now - playback.barLastInteractionTime >= autoHideDelayMs) {
         playback.barVisible = false;
         playback.barLastInteractionTime = 0;
     }
 
-    if (!playback.screenLocked && (playback.padControlNavigationActive || speedDropdown.open))
+    if (!playback.screenLocked && (playback.padControlNavigationActive || speedDropdown.open || aspectOpen))
         playback.barVisible = true;
 
-    if (playback.switchStatusVisible &&
-        autoHideDelayMs > 0 &&
-        now - playback.switchStatusLastInteractionTime >= autoHideDelayMs) {
+    const int statusOverlayMode = playbackStatusOverlayMode();
+    if (statusOverlayMode == XPlayerStatusOverlayOff) {
+        playback.switchStatusVisible = false;
+    } else if (statusOverlayMode == XPlayerStatusOverlayAlwaysOn) {
+        playback.switchStatusVisible = true;
+    } else if (playback.switchStatusVisible &&
+               autoHideDelayMs > 0 &&
+               now - playback.switchStatusLastInteractionTime >= autoHideDelayMs) {
         playback.switchStatusVisible = false;
         playback.switchStatusLastInteractionTime = 0;
     }
@@ -178,13 +254,26 @@ bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playbac
     const double elapsedSec = std::max(0.0, playback.timelineOffsetSec);
     const double totalSec = std::max(0.0, p.durationSeconds);
 
-    const int barWidth = static_cast<int>(outputW * 0.65);
+    const int barWidth = static_cast<int>(
+        (double)outputW * playbackHudWidthFactor() / 100.0);
     const int barX = (outputW - barWidth) / 2;
     const int barY = outputH - 95;
     const int centerX = outputW / 2;
     const int buttonY = barY + 49;
+    const bool compactUI = (outputW < 1000);
     const int playX = centerX - 21;
-    const int speedX = playX - 180 - 12;
+    const int step = compactUI ? 48 : 60;
+    const int smallStep = compactUI ? 44 : 56;
+    const int speedX = playX - (compactUI ? 152 : 192);
+
+    const int iconSize = 32;
+    const bool hasMultiAudio = uiHasMultiAudio(p);
+    const bool hasSubtitles = uiHasSubtitles(p);
+    const int screenshotX = playX + (compactUI ? 144 : 180);
+    const int subtitleX = hasSubtitles ? playX + (compactUI ? 192 : 240) : -999;
+    const int muteX = hasSubtitles ? (subtitleX + smallStep) : (screenshotX + smallStep);
+    const int aspectX = muteX + smallStep;
+    const int rotateX = aspectX + smallStep;
 
     if (playback.barVisible) {
         char currentText[32];
@@ -199,19 +288,12 @@ bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playbac
         drawUITextRightAligned(p.renderer, currentText, barX - timeGap, timeY, 24, textColor);
         drawUIText(p.renderer, totalText, barX + barWidth + timeGap, timeY, 24, textColor);
 
-        const int iconSize = 32;
         const SDL_Color iconColor = { 255, 255, 255, 255 };
-        const bool hasMultiAudio = uiHasMultiAudio(p);
-        const bool hasSubtitles = uiHasSubtitles(p);
-
-        const int rewindX = playX - 60;
-        const int startX = playX - 120;
-        const int audioX = hasMultiAudio ? playX - 246 : -999;
-        const int forwardX = playX + 60;
-        const int endX = playX + 120;
-        const int screenshotX = playX + 180;
-        const int subtitleX = hasSubtitles ? playX + 240 : -999;
-        const int muteX = hasSubtitles ? (subtitleX + 56) : (screenshotX + 56);
+        const int rewindX = playX - step;
+        const int startX = playX - step * 2;
+        const int audioX = hasMultiAudio ? playX - (compactUI ? 200 : 246) : -999;
+        const int forwardX = playX + step;
+        const int endX = playX + step * 2;
         const int focusIndex = playback.padControlFocusIndex;
 
         if (hasMultiAudio) {
@@ -222,9 +304,9 @@ bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playbac
 
         char speedText[16];
         std::snprintf(speedText, sizeof(speedText), "%.2fx", playback.playbackSpeed);
-        drawUITextCenteredAt(p.renderer, speedText, speedX + 27, buttonY + 7, 20, textColor);
+        drawUITextCenteredAt(p.renderer, speedText, speedX + 27, buttonY + 3, 20, textColor);
         if (playback.padControlNavigationActive && focusIndex == uiSpeedFocusIndex(p))
-            drawPlaybackFocusFrame(p.renderer, speedX, buttonY, true);
+            drawPlaybackFocusFrame(p.renderer, speedX, buttonY - 4, true);
 
         drawJumpStartIcon(p.renderer, startX, buttonY, iconSize, iconSize, iconColor);
         if (playback.padControlNavigationActive && focusIndex == uiStartFocusIndex(p))
@@ -265,6 +347,17 @@ bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playbac
                         isEffectivelyMuted(playback), iconColor);
         if (playback.padControlNavigationActive && focusIndex == uiMuteFocusIndex(p))
             drawPlaybackFocusFrame(p.renderer, muteX, buttonY, false);
+
+        drawUITextCenteredAt(p.renderer, "AR", aspectX + 16, buttonY + 3, 20, textColor);
+        if (playback.padControlNavigationActive && focusIndex == uiAspectFocusIndex(p))
+            drawPlaybackFocusFrame(p.renderer, aspectX, buttonY - 4, false);
+
+        {
+            const char* rotLabel = playbackVideoRotationLabel(playbackVideoRotation());
+            drawUITextCenteredAt(p.renderer, rotLabel, rotateX + 16, buttonY + 3, 20, textColor);
+            if (playback.padControlNavigationActive && focusIndex == uiRotateFocusIndex(p))
+                drawPlaybackFocusFrame(p.renderer, rotateX, buttonY - 4, false);
+        }
 
         drawProgressTimeline(p.renderer, outputW, outputH, elapsedSec, totalSec);
     }
@@ -320,7 +413,20 @@ bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playbac
                                 playback.playbackSpeed, autoHideDelayMs);
     }
 
+    if (aspectOpen) {
+        drawAspectDropdownWindow(p.renderer, outputW, buttonY, aspectX,
+                                 getAspectDropdownSelectedIndex(),
+                                 playbackAspectRatio());
+    }
+
     drawTrackSelectorUI(p);
+
+    if (debug.displayMode != 0) {
+        // El texto del overlay usa texturas: resincroniza el estado GL justo
+        // antes de dibujarlo (mpv y el resto de la UI ya han renderizado).
+        resyncOverlayGLState(p.renderer);
+        debug.visible = (debug.displayMode == 2);
+    }
 
     if (debug.displayMode == 1)
         drawMinimalDebugOverlay(p.renderer, debug, playback, p, outputW);
@@ -337,6 +443,104 @@ bool renderPlayerUI(PlayerResources& p, DebugInfo& debug, PlaybackState& playbac
         drawSwitchStatusOverlay(p.renderer, outputW, sysStatus.batteryPercent,
                                 sysStatus.batteryCharging, sysStatus.wifiStrength,
                                 sysStatus.clockText);
+    }
+
+    if (playback.resumePromptActive) {
+        const SDL_Rect panel = playbackResumePromptPanelRect(outputW, outputH);
+        const SDL_Rect resumeButton =
+            playbackResumePromptButtonRect(outputW, outputH, true);
+        const SDL_Rect startOverButton =
+            playbackResumePromptButtonRect(outputW, outputH, false);
+
+        const int positionSeconds = static_cast<int>(
+            std::max(0.0, playback.resumePromptPositionSeconds));
+        char positionText[64] = {};
+        std::snprintf(positionText, sizeof(positionText),
+                      "Saved position: %02d:%02d",
+                      positionSeconds / 3600,
+                      (positionSeconds / 60) % 60);
+        if (positionSeconds < 3600) {
+            std::snprintf(positionText, sizeof(positionText),
+                          "Saved position: %02d:%02d",
+                          positionSeconds / 60, positionSeconds % 60);
+        } else {
+            std::snprintf(positionText, sizeof(positionText),
+                          "Saved position: %02d:%02d:%02d",
+                          positionSeconds / 3600,
+                          (positionSeconds / 60) % 60,
+                          positionSeconds % 60);
+        }
+
+        SDL_SetRenderDrawBlendMode(p.renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(p.renderer, 0, 0, 0, 185);
+        SDL_RenderFillRect(p.renderer, nullptr);
+        SDL_SetRenderDrawColor(p.renderer, 16, 23, 38, 250);
+        SDL_RenderFillRect(p.renderer, &panel);
+        SDL_SetRenderDrawColor(p.renderer, 80, 145, 210, 255);
+        SDL_RenderDrawRect(p.renderer, &panel);
+
+        const SDL_Color promptText = {245, 248, 255, 255};
+        const SDL_Color promptMuted = {180, 193, 214, 255};
+        drawUITextCenteredAt(p.renderer, "Resume Playback?",
+                             outputW / 2, panel.y + 38, 28, promptText, true);
+        drawUITextCenteredAt(p.renderer, positionText,
+                             outputW / 2, panel.y + 88, 18, promptMuted, false);
+
+        const SDL_Rect buttons[] = {resumeButton, startOverButton};
+        for (int i = 0; i < 2; ++i) {
+            const bool selected =
+                (i == 0) == playback.resumePromptChoiceResume;
+            const SDL_Rect& button = buttons[i];
+            if (selected) {
+                SDL_SetRenderDrawColor(p.renderer, 36, 76, 118, 255);
+                SDL_RenderFillRect(p.renderer, &button);
+                SDL_SetRenderDrawColor(p.renderer, 96, 178, 242, 255);
+            } else {
+                SDL_SetRenderDrawColor(p.renderer, 28, 39, 62, 255);
+                SDL_RenderFillRect(p.renderer, &button);
+                SDL_SetRenderDrawColor(p.renderer, 76, 94, 122, 255);
+            }
+            SDL_RenderDrawRect(p.renderer, &button);
+        }
+
+        const SDL_Color resumeColor = playback.resumePromptChoiceResume
+            ? promptText : promptMuted;
+        const SDL_Color startOverColor = playback.resumePromptChoiceResume
+            ? promptMuted : promptText;
+        drawUITextCenteredAt(p.renderer, "Resume",
+                             resumeButton.x + resumeButton.w / 2,
+                             resumeButton.y + 16, 18, resumeColor, true);
+        drawUITextCenteredAt(p.renderer, "Start over",
+                             startOverButton.x + startOverButton.w / 2,
+                             startOverButton.y + 16, 18, startOverColor, true);
+        SDL_SetRenderDrawBlendMode(p.renderer, SDL_BLENDMODE_NONE);
+    }
+
+    if (uiTargetActive && sUiRotationTexture) {
+        SDL_SetRenderTarget(p.renderer, previousTarget);
+        SDL_RenderSetViewport(p.renderer, nullptr);
+        SDL_RenderSetClipRect(p.renderer, nullptr);
+        SDL_SetRenderDrawBlendMode(p.renderer, SDL_BLENDMODE_BLEND);
+        const float cx = screenW * 0.5f;
+        const float cy = screenH * 0.5f;
+        const float hw = uiW * 0.5f;
+        const float hh = uiH * 0.5f;
+        const float a = static_cast<float>(displayDeg) * 3.14159265358979323846f / 180.0f;
+        const float ca = std::cos(a);
+        const float sa = std::sin(a);
+        const SDL_FPoint local[4] = {{-hw, -hh}, {hw, -hh}, {hw, hh}, {-hw, hh}};
+        const SDL_FPoint uv[4] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
+        SDL_Vertex verts[4];
+        for (int i = 0; i < 4; ++i) {
+            const float rx = local[i].x * ca + local[i].y * sa;
+            const float ry = -local[i].x * sa + local[i].y * ca;
+            verts[i].position = {cx + rx, cy + ry};
+            verts[i].color = {255, 255, 255, 255};
+            verts[i].tex_coord = uv[i];
+        }
+        static const int indices[6] = {0, 1, 2, 0, 2, 3};
+        SDL_RenderGeometry(p.renderer, sUiRotationTexture, verts, 4, indices, 6);
+        SDL_SetRenderDrawBlendMode(p.renderer, SDL_BLENDMODE_NONE);
     }
 
     SDL_RenderPresent(p.renderer);

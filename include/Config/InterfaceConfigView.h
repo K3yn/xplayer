@@ -13,15 +13,24 @@ struct InterfaceConfigViewState {
 
     bool focusOnFontSection = false;
     bool fontDropdownOpen = false;
+    bool focusOnFontBold = false;
     int selectedFont = 0;
     int activeFont = 0;
     int fontScrollOffset = 0;
+    bool fontBold = true;
     bool fontSaved = false;
     bool fontSaveAttempted = false;
 
     bool focusOnFontSizeSection = false;
     int selectedFontSize = 1;
     int activeFontSize = 1;
+
+    bool focusOnTransparentPanelsSection = false;
+    int panelOpacity = 0;
+    bool transparentPanelsSaved = false;
+    bool transparentPanelsSaveAttempted = false;
+
+    bool contentItemFocused = true;
 
     int contentScrollY = 0;
     bool contentTouchDragging = false;

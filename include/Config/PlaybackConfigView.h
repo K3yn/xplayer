@@ -18,6 +18,10 @@ void handlePlaybackConfigViewTouch(float touchX,
                                    float touchY,
                                    bool& sidebarFocused);
 
+int playbackConfigViewScrollY();
+int playbackConfigViewMaxScrollY();
+void playbackConfigViewSetScrollY(int targetY);
+
 void drawPlaybackConfigViewContent(SDL_Renderer* renderer,
                                    bool focused,
                                    const SDL_Color& textColor,

@@ -18,7 +18,10 @@ enum XPlayerThemeId {
     XPlayerThemeObsidianGold = 3,
     XPlayerThemeArcticIce = 4,
     XPlayerThemeCyberpunkMagenta = 5,
-    XPlayerThemeCount = 6
+    XPlayerThemeMonochrome = 6,
+    XPlayerThemeRadioactive = 7,
+    XPlayerThemePaperInk = 8,
+    XPlayerThemeCount = 9
 };
 
 struct XPlayerThemePalette {
@@ -58,7 +61,19 @@ inline const XPlayerThemePalette& xPlayerPalette(int theme) {
         {{151, 89, 255, 255}, {255, 73, 190, 255},
          {58, 34, 111, 255}, {111, 29, 82, 255},
          {102, 57, 181, 255}, {176, 49, 129, 255},
-         {31, 18, 55, 255}, {12, 14, 30, 255}, {48, 15, 41, 255}}
+         {31, 18, 55, 255}, {12, 14, 30, 255}, {48, 15, 41, 255}},
+        {{238, 241, 245, 255}, {132, 145, 161, 255},
+         {66, 73, 84, 255}, {42, 47, 56, 255},
+         {190, 198, 208, 255}, {113, 123, 137, 255},
+         {44, 49, 58, 255}, {17, 19, 23, 255}, {35, 37, 42, 255}},
+        {{207, 255, 0, 255}, {0, 255, 157, 255},
+         {67, 94, 18, 255}, {16, 86, 62, 255},
+         {147, 191, 24, 255}, {22, 185, 122, 255},
+         {27, 44, 12, 255}, {8, 20, 15, 255}, {9, 44, 36, 255}},
+        {{246, 232, 204, 255}, {157, 89, 72, 255},
+         {82, 59, 43, 255}, {61, 38, 38, 255},
+         {193, 156, 111, 255}, {139, 70, 62, 255},
+         {48, 35, 29, 255}, {16, 15, 14, 255}, {50, 25, 26, 255}}
     };
     const int safeTheme = std::max(0, std::min(theme, XPlayerThemeCount - 1));
     return palettes[safeTheme];
@@ -78,12 +93,16 @@ inline const char* xPlayerLegacyThemeConfigPath() {
 
 inline const char* xPlayerThemeName(int theme) {
     switch (theme) {
+        case XPlayerThemeNSClassic: return "NS Style";
         case XPlayerThemeAuroraNight: return "Aurora Night";
-        case XPlayerThemeEmeraldSunset: return "Emerald Sunset";
+        case XPlayerThemeEmeraldSunset: return "Emerald Gold";
         case XPlayerThemeObsidianGold: return "Obsidian Gold";
         case XPlayerThemeArcticIce: return "Arctic Ice";
         case XPlayerThemeCyberpunkMagenta: return "Neon Pink";
-        default: return "NS Classic Style";
+        case XPlayerThemeMonochrome: return "Monochrome";
+        case XPlayerThemeRadioactive: return "Radioactive";
+        case XPlayerThemePaperInk: return "Paper & Ink";
+        default: return "NS Style";
     }
 }
 
@@ -117,6 +136,9 @@ inline const char* themeSlug(int theme) {
         case XPlayerThemeObsidianGold: return "obsidian gold";
         case XPlayerThemeArcticIce: return "arctic ice";
         case XPlayerThemeCyberpunkMagenta: return "neon pink";
+        case XPlayerThemeMonochrome: return "monochrome";
+        case XPlayerThemeRadioactive: return "radioactive";
+        case XPlayerThemePaperInk: return "paper & ink";
         default: return "ns classic style";
     }
 }
@@ -143,6 +165,16 @@ inline int parseThemeValue(const std::string& rawVal) {
     }
     if (v == "5" || v == "neon pink" || v == "cyberpunk magenta" || v == "cyberpunkmagenta") {
         return XPlayerThemeCyberpunkMagenta;
+    }
+    if (v == "6" || v == "monochrome") {
+        return XPlayerThemeMonochrome;
+    }
+    if (v == "7" || v == "radioactive") {
+        return XPlayerThemeRadioactive;
+    }
+    if (v == "8" || v == "paper & ink" || v == "paper and ink" ||
+        v == "paperink" || v == "coral reef" || v == "coralreef") {
+        return XPlayerThemePaperInk;
     }
     if (std::isdigit(static_cast<unsigned char>(v[0]))) {
         const int parsed = std::atoi(v.c_str());
@@ -317,7 +349,25 @@ inline int& xPlayerThemeStorage() {
     return theme;
 }
 
+inline void xPlayerReloadThemeFromConfig() {
+    int parsed = XPlayerThemeNSClassic;
+    if (xplayer_style_detail::readThemeFromFile(xPlayerUnifiedConfigPath(), parsed) ||
+        xplayer_style_detail::readThemeFromFile(xPlayerLegacyAppearanceConfigPath(), parsed) ||
+        xplayer_style_detail::readThemeFromFile(xPlayerLegacyThemeConfigPath(), parsed)) {
+        if (parsed >= 0 && parsed < XPlayerThemeCount)
+            xPlayerThemeStorage() = parsed;
+    }
+}
+
+bool refreshInterfaceConfigIfFileChanged();
+
+inline void xPlayerMaybeReloadThemeFromConfig() {
+    // Full periodic refresh (theme/font/size/opacity) when available.
+    refreshInterfaceConfigIfFileChanged();
+}
+
 inline int xPlayerCurrentTheme() {
+    xPlayerMaybeReloadThemeFromConfig();
     return xPlayerThemeStorage();
 }
 
@@ -359,7 +409,7 @@ inline void drawXPlayerBackdrop(SDL_Renderer* renderer, int width, int height) {
         return;
 
     const XPlayerThemePalette& palette = xPlayerPalette(xPlayerCurrentTheme());
-    constexpr int steps = 192;
+    constexpr int steps = 96;
     for (int i = 0; i < steps; ++i) {
         const float t = (static_cast<float>(i) + 0.5f) / steps;
         SDL_Color color;

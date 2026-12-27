@@ -2,7 +2,7 @@
 #pragma once
 
 #include "MediaPlayer.h"
-#include "DebugOverlay.h"
+#include "DebugSupport.h"
 #include <switch.h>
 
 // Procesa todas las entradas del mando.

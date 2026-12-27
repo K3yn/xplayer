@@ -1,5 +1,6 @@
 #include "Config/InterfaceConfig.h"
 #include "UIFonts.h"
+#include "XPlayerStyle.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -16,7 +17,7 @@ const std::vector<InterfaceFontEntry>& getAvailableFonts();
 
 namespace {
 
-constexpr const char* kInterfaceFallbackFontPath = "romfs:/resources/fonts/Roboto-Black.ttf";
+constexpr const char* kInterfaceFallbackFontPath = "romfs:/resources/fonts/Roboto-Bold.ttf";
 
 const char* unifiedConfigPath() {
     return "sdmc:/switch/xplayer/configuration/xplayer.cfg";
@@ -100,41 +101,69 @@ std::string extractFontStem(const std::string& romfsPath) {
     return toLowerAscii(filename);
 }
 
-std::string formatFontDisplayName(const std::string& filename) {
-    std::string stem = filename.size() > 4
-        ? filename.substr(0, filename.size() - 4)
-        : filename;
+
+static std::string fontFamilyNameFromFilename(const std::string& filename) {
+    std::string stem = filename;
+    if (stem.size() > 4 && toLowerAscii(stem.substr(stem.size() - 4)) == ".ttf")
+        stem = stem.substr(0, stem.size() - 4);
 
     const size_t varPos = stem.find("-VariableFont");
-    if (varPos != std::string::npos) {
+    if (varPos != std::string::npos)
         stem = stem.substr(0, varPos);
-    }
 
-    for (char& ch : stem) {
-        if (ch == '_' || ch == '-') {
-            ch = ' ';
+    // strip style suffixes
+    const char* suffixes[] = {"-BoldItalic", "-Bold", "-Regular", "-Italic"};
+    for (const char* suf : suffixes) {
+        const size_t sl = std::strlen(suf);
+        if (stem.size() >= sl && toLowerAscii(stem.substr(stem.size() - sl)) == toLowerAscii(suf)) {
+            stem = stem.substr(0, stem.size() - sl);
+            break;
         }
     }
 
-    return stem;
+    for (char& ch : stem) {
+        if (ch == '_' || ch == '-') ch = ' ';
+    }
+    return trimWhitespace(stem);
 }
 
-std::string resolveFontValueToPath(const std::string& rawValue) {
+static const InterfaceFontEntry* findFontFamilyByAnyName(const std::string& rawValue) {
+    const std::string trimmed = trimWhitespace(rawValue);
+    if (trimmed.empty()) return nullptr;
+    const std::string slug = normalizeSlug(trimmed);
+    const auto& fonts = getAvailableFonts();
+    for (const auto& entry : fonts) {
+        if (normalizeSlug(entry.displayName) == slug) return &entry;
+        // match old stem/full path style
+        if (!entry.regularPath.empty() && normalizeSlug(extractFontStem(entry.regularPath)) == slug) return &entry;
+        if (!entry.boldPath.empty() && normalizeSlug(extractFontStem(entry.boldPath)) == slug) return &entry;
+        if (!entry.regularPath.empty() && toLowerAscii(entry.regularPath) == toLowerAscii(trimmed)) return &entry;
+        if (!entry.boldPath.empty() && toLowerAscii(entry.boldPath) == toLowerAscii(trimmed)) return &entry;
+    }
+    // try matching family name extracted from old value
+    const std::string familySlug = normalizeSlug(fontFamilyNameFromFilename(trimmed));
+    for (const auto& entry : fonts) {
+        if (normalizeSlug(entry.displayName) == familySlug) return &entry;
+    }
+    return nullptr;
+}
+
+static std::string resolveFontPathForFamily(const InterfaceFontEntry& entry, bool bold) {
+    if (bold) return !entry.boldPath.empty() ? entry.boldPath : entry.regularPath;
+    return !entry.regularPath.empty() ? entry.regularPath : entry.boldPath;
+}
+
+std::string resolveFontValueToPath(const std::string& rawValue, bool bold) {
     const std::string trimmed = trimWhitespace(rawValue);
     if (trimmed.empty())
         return std::string();
 
+    const InterfaceFontEntry* fam = findFontFamilyByAnyName(trimmed);
+    if (fam) return resolveFontPathForFamily(*fam, bold);
+
+    // fallback: direct path
     if (trimmed.compare(0, 7, "romfs:/") == 0)
         return trimmed;
-
-    const std::string targetSlug = normalizeSlug(trimmed);
-    const auto& fonts = getAvailableFonts();
-    for (const auto& entry : fonts) {
-        if (normalizeSlug(extractFontStem(entry.romfsPath)) == targetSlug ||
-            normalizeSlug(entry.displayName) == targetSlug) {
-            return entry.romfsPath;
-        }
-    }
 
     std::string filename = trimmed;
     const std::string lowerFilename = toLowerAscii(filename);
@@ -142,7 +171,6 @@ std::string resolveFontValueToPath(const std::string& rawValue) {
         lowerFilename.compare(lowerFilename.size() - 4, 4, ".ttf") != 0) {
         filename += ".ttf";
     }
-
     return std::string("romfs:/resources/fonts/") + filename;
 }
 
@@ -162,12 +190,39 @@ int parseFontSizeIniValue(const std::string& rawValue) {
             return parsed;
     }
 
-    return InterfaceFontSizeMedium;
+    return InterfaceFontSizeLarge;
+}
+
+int clampPanelOpacity(int value) {
+    return (value == InterfacePanelOpacitySolid) ? InterfacePanelOpacitySolid
+                                                 : InterfacePanelOpacityTransparent;
+}
+
+int parsePanelOpacityValue(const std::string& rawValue) {
+    const std::string lower = toLowerAscii(trimWhitespace(rawValue));
+    if (lower == "off" || lower == "0" || lower == "solid" || lower == "false" || lower == "no")
+        return InterfacePanelOpacitySolid;
+    // "semi"/"1" kept for backward compat -> ON
+    if (lower == "semi" || lower == "1" || lower == "semitransparent" || lower == "semi-transparent" ||
+        lower == "on" || lower == "2" || lower == "transparent" || lower == "true" || lower == "yes")
+        return InterfacePanelOpacityTransparent;
+    return InterfacePanelOpacityTransparent;
+}
+
+const char* panelOpacityIniName(int mode) {
+    switch (clampPanelOpacity(mode)) {
+        case InterfacePanelOpacityTransparent: return "on";
+        case InterfacePanelOpacitySolid:
+        default: return "off";
+    }
 }
 
 struct SavedInterfacePrefs {
-    int fontSizePreset = InterfaceFontSizeMedium;
+    int fontSizePreset = InterfaceFontSizeLarge;
     std::string fontPath;
+    std::string _fontRawValue;
+    bool fontBold = true; // default bold
+    int panelOpacity = InterfacePanelOpacityTransparent;
 };
 
 void parseInterfaceFromFile(const char* path, SavedInterfacePrefs& prefs, bool& foundAny) {
@@ -203,13 +258,32 @@ void parseInterfaceFromFile(const char* path, SavedInterfacePrefs& prefs, bool& 
             trimmedLine.substr(colonPos + 1));
 
         if (key == "font") {
-            const std::string resolved = resolveFontValueToPath(value);
+            const std::string lowerVal = toLowerAscii(value);
+            if (lowerVal.find("bold") != std::string::npos) prefs.fontBold = true;
+            else if (lowerVal.find("regular") != std::string::npos) prefs.fontBold = false;
+            const std::string resolved = resolveFontValueToPath(value, prefs.fontBold);
             if (!resolved.empty()) {
                 prefs.fontPath = resolved;
                 foundAny = true;
             }
+            // store raw for potential font_bold re-resolve
+            // (handled below by reparsing font key effect via font_bold)
+            // Save raw in fontPath as marker? no. keep simple:
+            prefs._fontRawValue = value;
+            foundAny = true;
+        } else if (key == "font_bold" || key == "fontbold" || key == "bold") {
+            const std::string v = toLowerAscii(trimWhitespace(value));
+            prefs.fontBold = !(v == "off" || v == "0" || v == "false" || v == "no" || v == "regular");
+            if (!prefs._fontRawValue.empty()) {
+                const std::string resolved = resolveFontValueToPath(prefs._fontRawValue, prefs.fontBold);
+                if (!resolved.empty()) prefs.fontPath = resolved;
+            }
+            foundAny = true;
         } else if (key == "tamaño" || key == "tamano" || key == "fontsize") {
             prefs.fontSizePreset = parseFontSizeIniValue(value);
+            foundAny = true;
+        } else if (key == "panelopacity" || key == "transparentpanels" || key == "panelestransparentes") {
+            prefs.panelOpacity = parsePanelOpacityValue(value);
             foundAny = true;
         }
     }
@@ -239,7 +313,7 @@ const char* fontSizeIniName(int preset) {
 }
 
 int& activeFontSizeStorage() {
-    static int preset = InterfaceFontSizeMedium;
+    static int preset = InterfaceFontSizeLarge;
     static bool loaded = false;
 
     if (!loaded) {
@@ -248,6 +322,28 @@ int& activeFontSizeStorage() {
     }
 
     return preset;
+}
+
+int& activePanelOpacityStorage() {
+    static int mode = InterfacePanelOpacityTransparent;
+    static bool loaded = false;
+
+    if (!loaded) {
+        loaded = true;
+        mode = clampPanelOpacity(loadSavedInterfacePrefs().panelOpacity);
+    }
+
+    return mode;
+}
+
+bool& activeFontBoldStorage() {
+    static bool bold = true;
+    static bool loaded = false;
+    if (!loaded) {
+        loaded = true;
+        bold = loadSavedInterfacePrefs().fontBold;
+    }
+    return bold;
 }
 
 void upsertInterfaceKey(std::vector<std::string>& lines,
@@ -306,6 +402,16 @@ void upsertInterfaceKey(std::vector<std::string>& lines,
 
 } // namespace
 
+static bool fontFilenameIsBold(const std::string& filename) {
+    const std::string lower = toLowerAscii(filename);
+    return lower.find("bold") != std::string::npos;
+}
+
+static bool fontFilenameIsRegular(const std::string& filename) {
+    const std::string lower = toLowerAscii(filename);
+    return lower.find("regular") != std::string::npos;
+}
+
 const std::vector<InterfaceFontEntry>& getAvailableFonts() {
     static std::vector<InterfaceFontEntry> fonts;
     static bool loaded = false;
@@ -314,37 +420,57 @@ const std::vector<InterfaceFontEntry>& getAvailableFonts() {
     loaded = true;
 
     const char* kFontsDir = "romfs:/resources/fonts";
+    struct RawFont { std::string family; std::string path; bool bold; bool regular; };
+    std::vector<RawFont> raw;
+
     DIR* dir = opendir(kFontsDir);
     if (dir) {
         struct dirent* entry;
         while ((entry = readdir(dir)) != nullptr) {
             if (entry->d_type != DT_REG)
                 continue;
-
             const std::string name = entry->d_name;
-            if (name.size() > 4 &&
-                strcasecmp(name.c_str() + name.size() - 4, ".ttf") == 0) {
-                fonts.push_back({
-                    formatFontDisplayName(name),
-                    std::string(kFontsDir) + "/" + name
-                });
+            if (name.size() > 4 && strcasecmp(name.c_str() + name.size() - 4, ".ttf") == 0) {
+                raw.push_back({fontFamilyNameFromFilename(name),
+                               std::string(kFontsDir) + "/" + name,
+                               fontFilenameIsBold(name),
+                               fontFilenameIsRegular(name)});
             }
         }
         closedir(dir);
     }
 
-    std::sort(fonts.begin(), fonts.end(),
-              [](const InterfaceFontEntry& a, const InterfaceFontEntry& b) {
-                  return a.displayName < b.displayName;
-              });
+    std::sort(raw.begin(), raw.end(), [](const RawFont& a, const RawFont& b) {
+        if (a.family != b.family) return a.family < b.family;
+        return a.path < b.path;
+    });
+
+    for (const auto& rf : raw) {
+        auto it = std::find_if(fonts.begin(), fonts.end(), [&](const InterfaceFontEntry& e) {
+            return toLowerAscii(e.displayName) == toLowerAscii(rf.family);
+        });
+        if (it == fonts.end()) {
+            InterfaceFontEntry e;
+            e.displayName = rf.family;
+            if (rf.bold) e.boldPath = rf.path;
+            else e.regularPath = rf.path;
+            // if neither marked, treat as regular
+            if (e.regularPath.empty() && e.boldPath.empty()) e.regularPath = rf.path;
+            fonts.push_back(e);
+        } else {
+            if (rf.bold && it->boldPath.empty()) it->boldPath = rf.path;
+            if ((rf.regular || (!rf.bold && it->regularPath.empty())) && it->regularPath.empty()) it->regularPath = rf.path;
+        }
+    }
+
+    // ensure each family has both (fallback)
+    for (auto& f : fonts) {
+        if (f.regularPath.empty()) f.regularPath = f.boldPath;
+        if (f.boldPath.empty()) f.boldPath = f.regularPath;
+    }
 
     if (fonts.empty()) {
-        fonts = {
-            {"Fira Code",       "romfs:/resources/fonts/FiraCode-VariableFont_wght.ttf"},
-            {"Racing Observer", "romfs:/resources/fonts/RacingObserverDemoRegular.ttf"},
-            {"Roboto Bold",     "romfs:/resources/fonts/Roboto-Bold.ttf"},
-            {"Roboto Regular",  "romfs:/resources/fonts/Roboto-Regular.ttf"}
-        };
+        fonts.push_back({"Roboto", "romfs:/resources/fonts/Roboto-Regular.ttf", "romfs:/resources/fonts/Roboto-Bold.ttf"});
     }
 
     return fonts;
@@ -354,7 +480,31 @@ const std::vector<InterfaceFontEntry>& interfaceAvailableFonts() {
     return getAvailableFonts();
 }
 
-bool writeInterfaceConfig(int sizePreset, const std::string& fontPath) {
+std::string deriveBoldFontPathFromFonts(const std::string& regularPath) {
+    const InterfaceFontEntry* fam = findFontFamilyByAnyName(regularPath);
+    if (!fam) return std::string();
+    return fam->boldPath;
+}
+
+void syncActiveBoldFontFromActiveFont() {
+    const std::string& active = getActiveUIFont();
+    if (active.empty())
+        return;
+    const InterfaceFontEntry* fam = findFontFamilyByAnyName(active);
+    const bool wantBold = getActiveInterfaceFontBold();
+    if (fam) {
+        const std::string boldPath = (!wantBold)
+            ? (fam->regularPath.empty() ? fam->boldPath : fam->regularPath)
+            : (fam->boldPath.empty() ? fam->regularPath : fam->boldPath);
+        if (!boldPath.empty()) {
+            setActiveBoldUIFont(boldPath.c_str());
+            return;
+        }
+    }
+    setActiveBoldUIFont(active.c_str());
+}
+
+bool writeInterfaceConfig(int sizePreset, const std::string& fontPath, bool fontBold, int panelOpacity) {
     const int safePreset = std::clamp(sizePreset, 0, InterfaceFontSizeCount - 1);
     ensureInterfaceConfigDir();
 
@@ -368,13 +518,19 @@ bool writeInterfaceConfig(int sizePreset, const std::string& fontPath) {
         std::fclose(existing);
     }
 
-    const std::string fontLabel = !fontPath.empty()
-        ? extractFontStem(fontPath)
-        : std::string("roboto-regular");
+    std::string fontLabel = "roboto";
+    if (!fontPath.empty()) {
+        const InterfaceFontEntry* fam = findFontFamilyByAnyName(fontPath);
+        if (fam) fontLabel = toLowerAscii(fam->displayName);
+        else fontLabel = extractFontStem(fontPath);
+    }
 
     upsertInterfaceKey(lines, "font", "font: " + fontLabel + "\n");
+    upsertInterfaceKey(lines, "font_bold", std::string("font_bold: ") + (fontBold ? "on" : "off") + "\n");
     upsertInterfaceKey(lines, "tamaño",
                        std::string("tamaño: ") + fontSizeIniName(safePreset) + "\n");
+    upsertInterfaceKey(lines, "panelopacity",
+                       std::string("panelopacity: ") + panelOpacityIniName(panelOpacity) + "\n");
 
     const std::string tempPath = std::string(unifiedConfigPath()) + ".tmp";
     FILE* file = std::fopen(tempPath.c_str(), "wb");
@@ -404,9 +560,63 @@ bool writeInterfaceConfig(int sizePreset, const std::string& fontPath) {
 void applySavedInterfaceConfigOnStartup() {
     const SavedInterfacePrefs prefs = loadSavedInterfacePrefs();
     activeFontSizeStorage() = prefs.fontSizePreset;
+    activePanelOpacityStorage() = clampPanelOpacity(prefs.panelOpacity);
+    activeFontBoldStorage() = prefs.fontBold;
 
     if (!prefs.fontPath.empty())
         setActiveUIFont(prefs.fontPath.c_str());
+    syncActiveBoldFontFromActiveFont();
+}
+
+bool refreshInterfaceConfigIfFileChanged() {
+    static Uint32 s_lastCheckTicks = 0;
+    static Uint32 s_lastForcedReloadTicks = 0;
+    static long long s_lastMtime = -1;
+    static long long s_lastMtimeNs = -1;
+    static long long s_lastSize = -1;
+
+    const Uint32 now = SDL_GetTicks();
+    if (s_lastCheckTicks != 0 && (Uint32)(now - s_lastCheckTicks) < 250)
+        return false;
+    s_lastCheckTicks = now;
+
+    struct stat st;
+    const char* path = unifiedConfigPath();
+    if (stat(path, &st) != 0)
+        return false;
+
+    const long long mtime = static_cast<long long>(st.st_mtime);
+    long long mtimeNs = 0;
+#if defined(__SWITCH__) || defined(__linux__) || defined(__APPLE__)
+# if defined(__APPLE__)
+    mtimeNs = static_cast<long long>(st.st_mtimespec.tv_nsec);
+# elif defined(_BSD_SOURCE) || defined(_XOPEN_SOURCE) || defined(__SWITCH__) || defined(__linux__)
+    mtimeNs = static_cast<long long>(st.st_mtim.tv_nsec);
+# endif
+#endif
+    const long long size = static_cast<long long>(st.st_size);
+    const bool changed = !(mtime == s_lastMtime && mtimeNs == s_lastMtimeNs && size == s_lastSize);
+    const bool forceReload = (s_lastForcedReloadTicks == 0 || (Uint32)(now - s_lastForcedReloadTicks) >= 2000);
+    if (!changed && !forceReload)
+        return false;
+
+    s_lastMtime = mtime;
+    s_lastMtimeNs = mtimeNs;
+    s_lastSize = size;
+    if (forceReload) s_lastForcedReloadTicks = now;
+
+    const SavedInterfacePrefs prefs = loadSavedInterfacePrefs();
+    activeFontSizeStorage() = prefs.fontSizePreset;
+    activePanelOpacityStorage() = clampPanelOpacity(prefs.panelOpacity);
+    activeFontBoldStorage() = prefs.fontBold;
+
+    if (!prefs.fontPath.empty())
+        setActiveUIFont(prefs.fontPath.c_str());
+    else
+        setActiveUIFont("");
+    syncActiveBoldFontFromActiveFont();
+    xPlayerReloadThemeFromConfig();
+    return true;
 }
 
 int getSavedInterfaceFontSizePreset() {
@@ -419,6 +629,39 @@ int getActiveInterfaceFontSizePreset() {
 
 void setActiveInterfaceFontSizePreset(int preset) {
     activeFontSizeStorage() = std::clamp(preset, 0, InterfaceFontSizeCount - 1);
+}
+
+bool getSavedInterfaceFontBold() {
+    return loadSavedInterfacePrefs().fontBold;
+}
+
+bool getActiveInterfaceFontBold() {
+    return activeFontBoldStorage();
+}
+
+void setActiveInterfaceFontBold(bool bold) {
+    activeFontBoldStorage() = bold;
+}
+
+int getSavedInterfacePanelOpacity() {
+    return clampPanelOpacity(loadSavedInterfacePrefs().panelOpacity);
+}
+
+int getInterfacePanelOpacity() {
+    return clampPanelOpacity(activePanelOpacityStorage());
+}
+
+void setInterfacePanelOpacity(int mode) {
+    activePanelOpacityStorage() = clampPanelOpacity(mode);
+}
+
+void drawInterfacePanelFill(SDL_Renderer* renderer, const SDL_Rect& rect, Uint8 r, Uint8 g, Uint8 b) {
+    if (!renderer) return;
+    const int mode = getInterfacePanelOpacity();
+    if (mode == InterfacePanelOpacityTransparent) return;
+    const Uint8 alpha = 255;
+    SDL_SetRenderDrawColor(renderer, r, g, b, alpha);
+    SDL_RenderFillRect(renderer, &rect);
 }
 
 int interfaceFontSizeForPreset(int preset, int smallSize, int mediumSize, int largeSize) {
@@ -438,12 +681,12 @@ namespace {
 int interfaceFontSizeDelta(int preset) {
     switch (preset) {
         case InterfaceFontSizeSmall:
-            return 2;
+            return 7;
         case InterfaceFontSizeLarge:
-            return 9;
+            return 13;
         case InterfaceFontSizeMedium:
         default:
-            return 5;
+            return 10;
     }
 }
 
