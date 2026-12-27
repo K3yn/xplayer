@@ -62,19 +62,28 @@ bool saveScreenshotJpeg(SDL_Surface* surface, std::string& errorMessage) {
         return false;
     }
 
-    struct stat directoryInfo;
-    if (stat("/smea", &directoryInfo) != 0) {
-        if (mkdir("/smea", 0777) != 0 && errno != EEXIST) {
-            errorMessage = "Could not create /smea directory";
+    const char* screenshotDir = "/switch/XPlayer/screenshots";
+    auto ensureDir = [](const char* p) -> bool {
+        struct stat st;
+        if (stat(p, &st) == 0)
+            return S_ISDIR(st.st_mode);
+        if (mkdir(p, 0777) == 0)
+            return true;
+        if (errno != EEXIST)
             return false;
-        }
-        if (stat("/smea", &directoryInfo) != 0 || !S_ISDIR(directoryInfo.st_mode)) {
-            errorMessage = "/smea exists but is not a directory";
-            return false;
-        }
-    } else if (!S_ISDIR(directoryInfo.st_mode)) {
-        errorMessage = "/smea exists but is not a directory";
+        return (stat(p, &st) == 0 && S_ISDIR(st.st_mode));
+    };
+
+    if (!ensureDir("/switch") || !ensureDir("/switch/XPlayer") || !ensureDir(screenshotDir)) {
+        errorMessage = "Could not create screenshots directory";
         return false;
+    }
+    {
+        struct stat st;
+        if (stat(screenshotDir, &st) != 0 || !S_ISDIR(st.st_mode)) {
+            errorMessage = "Screenshots path is not a directory";
+            return false;
+        }
     }
 
     const std::time_t captureTime = std::time(nullptr);
@@ -84,10 +93,11 @@ bool saveScreenshotJpeg(SDL_Surface* surface, std::string& errorMessage) {
         return false;
     }
 
-    char base[128];
+    char base[160];
     std::snprintf(
         base, sizeof(base),
-        "/smea/xplayer-%04d-%02d-%02d-%02d%02d%02d",
+        "%s/xplayer-%04d-%02d-%02d-%02d%02d%02d",
+        screenshotDir,
         localCaptureTime->tm_year + 1900,
         localCaptureTime->tm_mon + 1,
         localCaptureTime->tm_mday,
@@ -250,7 +260,7 @@ void flushPendingScreenshotSave(PlaybackState& playback) {
     SDL_FreeSurface(surface);
 
     playback.trackNotificationText = screenshotSaved
-        ? "Screenshot saved to SD: sdmc:/smea/"
+        ? "Screenshot saved to SD: sdmc:/switch/XPlayer/screenshots/"
         : "Screenshot failed: " + screenshotError;
     playback.trackNotificationTimer = SDL_GetTicks();
 }
