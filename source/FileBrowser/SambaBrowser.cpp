@@ -289,10 +289,10 @@ static bool loadRemoteDirectory(const std::string& path,
         } else if (entry->st.smb2_type == SMB2_TYPE_FILE && browser_common::isVideoFile(name)) {
             const uint64_t fileSize = static_cast<uint64_t>(entry->st.smb2_size);
             const auto cached = gSambaDurationCache.find(smbDurationCacheKey(path, name, fileSize));
-            const bool pending = cached == gSambaDurationCache.end();
+            const bool cachedOk = (cached != gSambaDurationCache.end());
             items.push_back({name, browser_common::joinPath(path, name),
                              browser_common::formatSize(fileSize),
-                             pending ? "--:--" : cached->second, false, false, fileSize, pending});
+                             cachedOk ? cached->second : "--:--", false, false, fileSize, false});
         }
     }
 

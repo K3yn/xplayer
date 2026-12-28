@@ -221,18 +221,17 @@ static bool loadUsbDirectory(const std::string& path,
         const uint64_t fileSize = static_cast<uint64_t>(fileInfo.st_size);
         const std::string sizeStr = browser_common::formatSize(fileSize);
         const auto cached = gUsbDurationCache.find(fullPath);
-        const bool pending = cached == gUsbDurationCache.end();
 
         FileBrowserItem videoItem{
             name,
             fullPath,
             sizeStr,
-            pending ? "--:--" : cached->second,
+            (cached != gUsbDurationCache.end()) ? cached->second : "--:--",
             false,
             false
         };
         videoItem.fileSize = fileSize;
-        videoItem.durationPending = pending;
+        videoItem.durationPending = false;
         items.push_back(std::move(videoItem));
     }
 

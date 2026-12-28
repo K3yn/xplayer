@@ -1830,3 +1830,9 @@ void drawInterfaceConfigViewContent(SDL_Renderer* renderer,
         SDL_RenderSetClipRect(renderer, nullptr);
     }
 }
+void cleanupInterfaceConfigViewFontCache() {
+    for (auto& e : g_interfaceFontCache) {
+        if (e.font) TTF_CloseFont(e.font);
+    }
+    g_interfaceFontCache.clear();
+}

@@ -25,5 +25,6 @@ void drawAudioConfigViewContent(SDL_Renderer* renderer,
                                 const SDL_Color& textColor,
                                 const SDL_Color& mutedColor);
 bool audioConfigViewHandleBack();
+void cleanupAudioConfigViewFontCache();
 
 #endif

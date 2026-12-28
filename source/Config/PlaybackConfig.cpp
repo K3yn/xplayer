@@ -725,7 +725,7 @@ bool playbackSetAudioStartupMode(int mode) {
 
 const char* playbackAudioStartupModeLabel(int mode) {
     switch (mode) {
-        case XPlayerAudioStartupPreferredLanguage: return "Preferred language";
+        case XPlayerAudioStartupPreferredLanguage: return "Pref. language";
         case XPlayerAudioStartupFirst: return "First available";
         case XPlayerAudioStartupAuto:
         default: return "Auto";

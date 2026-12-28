@@ -12,6 +12,11 @@
 #include "DebugSupport.h"
 #include "Config/Config.h"
 #include "InterfaceConfig.h"
+#include "Config/ConfigView.h"
+#include "Config/InterfaceConfigView.h"
+#include "Config/PlaybackConfigView.h"
+#include "Config/AudioConfigView.h"
+#include "Config/SubtitlesConfigView.h"
 #include "About.h"
 #include "FileBrowser/UsbBrowser.h"
 #include "Network/SambaConnection.h"
@@ -199,6 +204,11 @@ int main(int argc, char* argv[]) {
     }
 
     cleanupUIFonts();
+    cleanupConfigViewFontCache();
+    cleanupInterfaceConfigViewFontCache();
+    cleanupPlaybackConfigViewFontCache();
+    cleanupAudioConfigViewFontCache();
+    cleanupSubtitlesConfigViewFontCache();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
 

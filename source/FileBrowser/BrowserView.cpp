@@ -1453,14 +1453,20 @@ void BrowserView::handlePad() {
     const bool grid = isGrid();
     const int maxVisible = grid ? kSambaServerDrawSlots : 7;
 
-    if ((buttonsDown & HidNpadButton_Y) && !sourcePanelFocused_ &&
-        selectedSource_ == SOURCE_SAMBA &&
-        sambaProvider_.supportsServerActions() &&
-        sambaProvider_.isServerItem(selectedIndex_)) {
-        sambaProvider_.editItem(selectedIndex_);
-        actionError_ = sambaProvider_.actionError();
-        previewMessage_ = actionError_;
-        refreshItems(true);
+    if ((buttonsDown & HidNpadButton_Y) && !sourcePanelFocused_) {
+        if (selectedSource_ == SOURCE_SAMBA &&
+            sambaProvider_.supportsServerActions() &&
+            sambaProvider_.isServerItem(selectedIndex_)) {
+            sambaProvider_.editItem(selectedIndex_);
+            actionError_ = sambaProvider_.actionError();
+            previewMessage_ = actionError_;
+            refreshItems(true);
+        } else if (selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(items_.size())) {
+            auto& item = items_[static_cast<size_t>(selectedIndex_)];
+            if (!item.isDirectory && !item.isParentLink && item.durationStr == "--:--") {
+                provider().resolveDuration(item);
+            }
+        }
     }
 
     if ((buttonsDown & HidNpadButton_X) && !sourcePanelFocused_ &&
@@ -2117,21 +2123,14 @@ bool BrowserView::run() {
 
         draw();
 
-        // Present the directory first. Probe one visible file at a time after navigation settles.
-        // The probe is intentionally throttled so navigation and rendering remain responsive.
-        if (!isTrackingTouch_ && !hasDeleteModal() && SDL_GetTicks() - focusStartTick_ >= 300) {
-            const int end = std::min(scrollOffset_ + 7, static_cast<int>(items_.size()));
-            for (int i = scrollOffset_; i < end; ++i) {
-                auto& item = items_[static_cast<size_t>(i)];
-                if (!item.durationPending)
-                    continue;
-                const Uint32 probeStart = SDL_GetTicks();
-                item.durationPending = false;
-                provider().resolveDuration(item);
-                const Uint32 probeElapsed = SDL_GetTicks() - probeStart;
-                if (probeElapsed > 0)
-                    SDL_Delay(std::min<Uint32>(probeElapsed, 20));
-                break;
+        // On-demand duration (focused item only, debounced) to avoid lag while scrolling.
+        if (!isTrackingTouch_ && !hasDeleteModal() && !sourcePanelFocused_ &&
+            SDL_GetTicks() - focusStartTick_ >= 400) {
+            if (selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(items_.size())) {
+                auto& item = items_[static_cast<size_t>(selectedIndex_)];
+                if (!item.isDirectory && !item.isParentLink && item.durationStr == "--:--") {
+                    provider().resolveDuration(item);
+                }
             }
         }
     }

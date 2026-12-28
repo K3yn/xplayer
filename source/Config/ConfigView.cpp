@@ -843,3 +843,9 @@ void showConfig(SDL_Renderer* renderer, PadState& pad) {
         SDL_Delay(16);
     }
 }
+void cleanupConfigViewFontCache() {
+    for (auto& e : g_configFontCache) {
+        if (e.font) TTF_CloseFont(e.font);
+    }
+    g_configFontCache.clear();
+}

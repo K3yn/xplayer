@@ -7,6 +7,7 @@
 #include "XPlayerStyle.h"
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace {
 constexpr Uint32 kSaveLockDurationMs = 1500;
@@ -233,13 +234,37 @@ void clearFocusAndCommit() {
     commitPreferencesIfDirty();
 }
 
+struct FontCacheEntry {
+    std::string path;
+    int size = 0;
+    TTF_Font* font = nullptr;
+};
+static std::vector<FontCacheEntry> g_fontCache;
+
+static TTF_Font* getCachedFont(const std::string& path, int fontSize) {
+    if (path.empty() || fontSize <= 0) return nullptr;
+    for (auto& e : g_fontCache) {
+        if (e.size == fontSize && e.path == path) return e.font;
+    }
+    TTF_Font* font = TTF_OpenFont(path.c_str(), fontSize);
+    g_fontCache.push_back({path, fontSize, font});
+    return font;
+}
+
 int estimateLabelWidth(const char* label, int fontSize) {
-    if (!label || !label[0])
-        return 0;
+    if (!label || !label[0] || fontSize <= 0) return 0;
+    const std::string fontPath = getActiveUIFont();
+    if (!fontPath.empty()) {
+        TTF_Font* font = getCachedFont(fontPath, fontSize);
+        if (font) {
+            int w = 0, h = 0;
+            if (TTF_SizeUTF8(font, label, &w, &h) == 0 && w >= 0)
+                return w;
+        }
+    }
     const int approxCharW = std::max(8, (fontSize * 10) / 16);
     int len = 0;
-    while (label[len] != '\0')
-        ++len;
+    while (label[len] != '\0') ++len;
     return len * approxCharW + 10;
 }
 
@@ -677,4 +702,11 @@ int subtitlesConfigViewMaxScrollY() {
 
 void subtitlesConfigViewSetScrollY(int targetY) {
     setScrollY(targetY, getActiveInterfaceFontSizePreset());
+}
+
+void cleanupSubtitlesConfigViewFontCache() {
+    for (auto& e : g_fontCache) {
+        if (e.font) TTF_CloseFont(e.font);
+    }
+    g_fontCache.clear();
 }

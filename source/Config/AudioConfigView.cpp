@@ -7,6 +7,7 @@
 #include "XPlayerStyle.h"
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace {
 constexpr Uint32 kSaveLockDurationMs = 1500;
@@ -194,8 +195,34 @@ void stepRow(int row, int step) {
 
 void clearFocusAndCommit() { clearFocus(); commitDirty(); }
 
+struct FontCacheEntry {
+    std::string path;
+    int size = 0;
+    TTF_Font* font = nullptr;
+};
+static std::vector<FontCacheEntry> g_fontCache;
+
+static TTF_Font* getCachedFont(const std::string& path, int fontSize) {
+    if (path.empty() || fontSize <= 0) return nullptr;
+    for (auto& e : g_fontCache) {
+        if (e.size == fontSize && e.path == path) return e.font;
+    }
+    TTF_Font* font = TTF_OpenFont(path.c_str(), fontSize);
+    g_fontCache.push_back({path, fontSize, font});
+    return font;
+}
+
 int estimateLabelWidth(const char* label, int fontSize) {
-    if (!label || !label[0]) return 0;
+    if (!label || !label[0] || fontSize <= 0) return 0;
+    const std::string fontPath = getActiveUIFont();
+    if (!fontPath.empty()) {
+        TTF_Font* font = getCachedFont(fontPath, fontSize);
+        if (font) {
+            int w = 0, h = 0;
+            if (TTF_SizeUTF8(font, label, &w, &h) == 0 && w >= 0)
+                return w;
+        }
+    }
     const int approxCharW = std::max(8, (fontSize * 10) / 16);
     int len = 0; while (label[len] != '\0') ++len;
     return len * approxCharW + 10;
@@ -218,7 +245,7 @@ SDL_Rect getFittedValueBoxRect(const SDL_Rect& rowRect, const char* label, int v
 SDL_Rect getValueBoxRect(int row, const SDL_Rect& rowRect, int preset) {
     const std::string label = rowValueText(row);
     int minInnerW = 72, maxBoxW = 240;
-    if (row == RowStartup) { minInnerW = 110; maxBoxW = 380; }
+    if (row == RowStartup) { minInnerW = 80; maxBoxW = 300; }
     if (row == RowLanguage) { minInnerW = 110; maxBoxW = 280; }
     if (row == RowDelay) { minInnerW = 110; maxBoxW = 260; }
     return getFittedValueBoxRect(rowRect, label.c_str(), scaleValue(preset), minInnerW, maxBoxW);
@@ -250,25 +277,26 @@ bool pointInRect(float x, float y, const SDL_Rect& rect) { return x >= rect.x &&
 
 const char* rowTitle(int row) {
     switch (row) {
+		case RowStartup: return "Audio track at startup";
+        case RowLanguage: return "Preferred audio language";
         case RowVolume: return "Initial volume";
         case RowMaxVolume: return "Max volume";
         case RowChannels: return "Audio channels";
         case RowNormalization: return "Volume normalization";
         case RowDelay: return "Audio delay";
-        case RowStartup: return "Audio track at startup";
-        case RowLanguage: return "Preferred audio language";
+
         default: return "";
     }
 }
 const char* rowDescription(int row) {
     switch (row) {
+		case RowStartup: return "Auto, pref. language, or first track.";
+        case RowLanguage: return "Used when startup mode is Pref. language.";
         case RowVolume: return "Volume applied when a video opens.";
         case RowMaxVolume: return "Allow volume boost above 100% (100-200%).";
         case RowChannels: return "Stereo or mono downmix.";
         case RowNormalization: return "Normalize loud/quiet audio (loudnorm).";
         case RowDelay: return "Shift audio timing from -300 to +300 ms.";
-        case RowStartup: return "Auto, preferred language, or first track.";
-        case RowLanguage: return "Used when startup mode is Preferred language.";
         default: return "";
     }
 }
@@ -430,3 +458,10 @@ void drawAudioConfigViewContent(SDL_Renderer* renderer, bool focused,
 int audioConfigViewScrollY() { return gScrollY; }
 int audioConfigViewMaxScrollY() { return getMaxScrollY(getActiveInterfaceFontSizePreset()); }
 void audioConfigViewSetScrollY(int targetY) { setScrollY(targetY, getActiveInterfaceFontSizePreset()); }
+
+void cleanupAudioConfigViewFontCache() {
+    for (auto& e : g_fontCache) {
+        if (e.font) TTF_CloseFont(e.font);
+    }
+    g_fontCache.clear();
+}

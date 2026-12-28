@@ -221,9 +221,12 @@ bool loadLocalDirectoryItems(
         const std::string sizeStr = browser_common::formatSize(fileSize);
 
         const auto cached = durationCache.find(fullPath);
-        const bool pending = cached == durationCache.end();
-        items.push_back({name, fullPath, sizeStr, pending ? "--:--" : cached->second,
-                         false, false, fileSize, pending});
+        if (cached != durationCache.end()) {
+            items.push_back({name, fullPath, sizeStr, cached->second, false, false, fileSize, false});
+        } else {
+            // Duration is resolved on demand (Y) to keep browsing fast.
+            items.push_back({name, fullPath, sizeStr, "--:--", false, false, fileSize, false});
+        }
     }
 
     closedir(dir);
