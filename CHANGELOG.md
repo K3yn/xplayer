@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.4.1]
+
+### Fixed
+
+	- Fix crash on exit after entering Settings right column.
+
+# Changelog
+
 ## [v0.4]
 
 ### Added
