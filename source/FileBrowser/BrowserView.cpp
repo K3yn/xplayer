@@ -1730,16 +1730,10 @@ void BrowserView::handleTouch(SDL_Event& event) {
             touchStartY_ < localSourceRect.y + localSourceRect.h) {
             lastNetworkTapTime_ = 0;
             lastUsbTapTime_ = 0;
+            lastLocalTapTime_ = 0;
             gSourceExitFocused = false;
             changeSource(SOURCE_SD);
-            sourcePanelFocused_ = true;
-            const Uint32 now = SDL_GetTicks();
-            if (lastLocalTapTime_ != 0 && now - lastLocalTapTime_ <= 400) {
-                sourcePanelFocused_ = false;
-                lastLocalTapTime_ = 0;
-            } else {
-                lastLocalTapTime_ = now;
-            }
+            sourcePanelFocused_ = false;
             previewCacheSource_ = -1;
             viewKeyValue_.clear();
         } else if (touchStartX_ >= networkSourceRect.x &&
@@ -1747,17 +1741,11 @@ void BrowserView::handleTouch(SDL_Event& event) {
                    touchStartY_ >= networkSourceRect.y &&
                    touchStartY_ < networkSourceRect.y + networkSourceRect.h) {
             lastUsbTapTime_ = 0;
+            lastLocalTapTime_ = 0;
+            lastNetworkTapTime_ = 0;
             gSourceExitFocused = false;
             changeSource(SOURCE_SAMBA);
-            sourcePanelFocused_ = true;
-            lastLocalTapTime_ = 0;
-            const Uint32 now = SDL_GetTicks();
-            if (lastNetworkTapTime_ != 0 && now - lastNetworkTapTime_ <= 400) {
-                lastNetworkTapTime_ = 0;
-                sourcePanelFocused_ = false;
-            } else {
-                lastNetworkTapTime_ = now;
-            }
+            sourcePanelFocused_ = false;
             previewCacheSource_ = -1;
             viewKeyValue_.clear();
         } else if (touchStartX_ >= usbSourceRect.x &&
@@ -1765,17 +1753,11 @@ void BrowserView::handleTouch(SDL_Event& event) {
                    touchStartY_ >= usbSourceRect.y &&
                    touchStartY_ < usbSourceRect.y + usbSourceRect.h) {
             lastNetworkTapTime_ = 0;
+            lastLocalTapTime_ = 0;
+            lastUsbTapTime_ = 0;
             gSourceExitFocused = false;
             changeSource(SOURCE_USB);
-            sourcePanelFocused_ = true;
-            lastLocalTapTime_ = 0;
-            const Uint32 now = SDL_GetTicks();
-            if (lastUsbTapTime_ != 0 && now - lastUsbTapTime_ <= 400) {
-                lastUsbTapTime_ = 0;
-                sourcePanelFocused_ = false;
-            } else {
-                lastUsbTapTime_ = now;
-            }
+            sourcePanelFocused_ = false;
             previewCacheSource_ = -1;
             viewKeyValue_.clear();
         }
