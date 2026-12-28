@@ -104,8 +104,8 @@ static bool showAppletModeWarning(SDL_Renderer* renderer, PadState& pad) {
                     touchY = static_cast<float>(event.button.y);
                 }
 
-                const SDL_Rect continueRect = {350, 535, 270, 70};
-                const SDL_Rect exitRect = {660, 535, 270, 70};
+                const SDL_Rect continueRect = {350, 530, 270, 70};
+                const SDL_Rect exitRect = {660, 530, 270, 70};
 
                 if (touchX >= continueRect.x &&
                     touchX <= continueRect.x + continueRect.w &&
@@ -135,7 +135,7 @@ static bool showAppletModeWarning(SDL_Renderer* renderer, PadState& pad) {
         SDL_SetRenderDrawColor(renderer, 9, 13, 23, 255);
         SDL_RenderClear(renderer);
 
-        const SDL_Rect panelRect = {190, 135, 900, 490};
+        const SDL_Rect panelRect = {190, 62, 900, 616};
         SDL_SetRenderDrawColor(renderer, 25, 34, 50, 255);
         SDL_RenderFillRect(renderer, &panelRect);
 
@@ -148,11 +148,11 @@ static bool showAppletModeWarning(SDL_Renderer* renderer, PadState& pad) {
         const SDL_Color hintColor = {165, 180, 200, 255};
 
         drawUITextStyled(renderer, "WARNING - APPLET MODE", fontPath,
-                         640, 178, warnTitleSize,
+                         640, 93, warnTitleSize,
                          warningColor, true, UITextAlign::CenterAtX, 640);
 
         drawUITextStyled(renderer, "XPLAYER is running with limited system memory.", fontPath,
-                         640, 262, warnHeadingSize,
+                         640, 177, warnHeadingSize,
                          headingColor, true, UITextAlign::CenterAtX, 640);
 
         const char* warningLines[] = {
@@ -175,46 +175,40 @@ static bool showAppletModeWarning(SDL_Renderer* renderer, PadState& pad) {
                 continue;
 
             drawUITextStyled(renderer, warningLines[i], fontPath,
-                             640, 310 + i * lineStep, warnBodySize,
+                             640, 225 + i * lineStep, warnBodySize,
                              bodyColor, false, UITextAlign::CenterAtX, 640);
         }
 
-        const SDL_Rect continueRect = {350, 535, 270, 70};
-        const SDL_Rect exitRect = {660, 535, 270, 70};
+        const SDL_Rect continueRect = {350, 530, 270, 70};
+        const SDL_Rect exitRect = {660, 530, 270, 70};
+        const XPlayerThemePalette& theme = xPlayerPalette(xPlayerCurrentTheme());
 
-        SDL_SetRenderDrawColor(
-            renderer,
-            selectedOption == 0 ? 40 : 30,
-            selectedOption == 0 ? 110 : 40,
-            selectedOption == 0 ? 200 : 60,
-            255
-        );
-        SDL_RenderFillRect(renderer, &continueRect);
+        auto drawWarningButton = [&](const SDL_Rect& rect, const char* label, bool selected) {
+            if (selected) {
+                drawXPlayerGradientRect(renderer, rect, theme.darkBlue, theme.darkRed);
+                drawXPlayerActiveFrame(renderer, rect);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 14, 21, 34, 245);
+                SDL_RenderFillRect(renderer, &rect);
+                SDL_SetRenderDrawColor(renderer, 54, 68, 91, 255);
+                SDL_RenderDrawRect(renderer, &rect);
+            }
 
-        SDL_SetRenderDrawColor(
-            renderer,
-            selectedOption == 1 ? 40 : 30,
-            selectedOption == 1 ? 110 : 40,
-            selectedOption == 1 ? 200 : 60,
-            255
-        );
-        SDL_RenderFillRect(renderer, &exitRect);
+            const int btnTextY = rect.y + std::max(8, (rect.h - warnBtnSize) / 2 - 2);
+            drawUITextStyled(renderer, label, fontPath,
+                             rect.x + rect.w / 2, btnTextY,
+                             warnBtnSize,
+                             selected ? SDL_Color{250, 252, 255, 255}
+                                      : SDL_Color{205, 216, 233, 255},
+                             selected,
+                             UITextAlign::CenterAtX, rect.x + rect.w / 2);
+        };
 
-        const SDL_Color buttonTextColor = {255, 255, 255, 255};
-        const int btnTextY = continueRect.y + std::max(8, (continueRect.h - warnBtnSize) / 2 - 2);
-
-        drawUITextStyled(renderer, "CONTINUE", fontPath,
-                         continueRect.x + continueRect.w / 2, btnTextY,
-                         warnBtnSize, buttonTextColor, true,
-                         UITextAlign::CenterAtX, continueRect.x + continueRect.w / 2);
-
-        drawUITextStyled(renderer, "EXIT", fontPath,
-                         exitRect.x + exitRect.w / 2, btnTextY,
-                         warnBtnSize, buttonTextColor, true,
-                         UITextAlign::CenterAtX, exitRect.x + exitRect.w / 2);
+        drawWarningButton(continueRect, "CONTINUE", selectedOption == 0);
+        drawWarningButton(exitRect, "EXIT", selectedOption == 1);
 
         drawUITextStyled(renderer, "LEFT / RIGHT to select   -   A to confirm   -   B to exit",
-                         fontPath, 640, 665, warnHintSize,
+                         fontPath, 640, 634, warnHintSize,
                          hintColor, false, UITextAlign::CenterAtX, 640);
 
         SDL_RenderPresent(renderer);
@@ -361,8 +355,8 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
         const int detailIconSize = scaleMenuFontSize(60, sizePreset, 54, 72);
         const int detailTitleSize = scaleMenuFontSize(31, sizePreset, 30, 40);
         const int detailDescSize = scaleMenuFontSize(21, sizePreset, 21, 27);
-        const int appletBannerSize = scaleMenuFontSize(24, sizePreset, 24, 32);
-        const int appletBadgeSize = scaleMenuFontSize(33, sizePreset, 32, 42);
+        const int appletBannerSize = scaleMenuFontSize(18, sizePreset, 18, 24);
+        const int appletBadgeSize = scaleMenuFontSize(31, sizePreset, 30, 40);
         const int footerHelpSize = scaleMenuFontSize(20, sizePreset, 20, 26);
 
         // Mantener el logo original y colocarlo en la cabecera izquierda.
@@ -491,36 +485,19 @@ int showMainMenu(SDL_Renderer* renderer, PadState& pad) {
             const SDL_Color appletWarningColor = {255, 70, 70, 255};
             const SDL_Color appletHintColor = {235, 155, 155, 255};
 
-            drawUITextStyled(renderer,
-                             "Limited memory - instability or crashes may occur",
-                             fontPath, 640, 616, appletBannerSize,
-                             appletHintColor, true, UITextAlign::CenterAtX, 640);
-
-            const int badgeCenterX = 1070;
-            const int badgeY = 652;
-            const int badgeSpan = std::max(140, appletBadgeSize * 5);
-
-            SDL_SetRenderDrawColor(renderer, 255, 50, 50, 255);
-            SDL_Rect leftDot = {
-                badgeCenterX - badgeSpan / 2 - 18,
-                badgeY + std::max(6, appletBadgeSize / 3),
-                10,
-                10
-            };
-            SDL_RenderFillRect(renderer, &leftDot);
+            const int appletCenterX = 594 + 562 / 2;
+            const int badgeY = 44;
 
             drawUITextStyled(renderer, "applet mode", fontPath,
-                             badgeCenterX, badgeY, appletBadgeSize,
+                             appletCenterX, badgeY, appletBadgeSize,
                              appletWarningColor, true,
-                             UITextAlign::CenterAtX, badgeCenterX);
+                             UITextAlign::CenterAtX, appletCenterX);
 
-            SDL_Rect rightDot = {
-                badgeCenterX + badgeSpan / 2 + 8,
-                badgeY + std::max(6, appletBadgeSize / 3),
-                10,
-                10
-            };
-            SDL_RenderFillRect(renderer, &rightDot);
+            const int hintY = badgeY + appletBadgeSize + 8;
+            drawUITextStyled(renderer,
+                             "Limited memory: may crash or become unstable",
+                             fontPath, appletCenterX, hintY, appletBannerSize,
+                             appletHintColor, true, UITextAlign::CenterAtX, appletCenterX);
         }
 
 		drawUITextStyled(renderer, "A/Right: Open   -   Up/Down: Navigate   -   +: Exit",

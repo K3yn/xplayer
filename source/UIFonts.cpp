@@ -144,6 +144,10 @@ bool setActiveUIFont(const char* fontPath) {
         (fontPath && fontPath[0] != '\0') ? std::string(fontPath)
                                           : std::string(kDefaultFontPath);
 
+    if (targetPath == g_activeFontPath) {
+        return true;
+    }
+
     TTF_Font* testFont = openFontWithFallback(targetPath, 20);
     if (!testFont) {
         return false;

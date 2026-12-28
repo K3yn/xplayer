@@ -570,7 +570,6 @@ void applySavedInterfaceConfigOnStartup() {
 
 bool refreshInterfaceConfigIfFileChanged() {
     static Uint32 s_lastCheckTicks = 0;
-    static Uint32 s_lastForcedReloadTicks = 0;
     static long long s_lastMtime = -1;
     static long long s_lastMtimeNs = -1;
     static long long s_lastSize = -1;
@@ -596,14 +595,12 @@ bool refreshInterfaceConfigIfFileChanged() {
 #endif
     const long long size = static_cast<long long>(st.st_size);
     const bool changed = !(mtime == s_lastMtime && mtimeNs == s_lastMtimeNs && size == s_lastSize);
-    const bool forceReload = (s_lastForcedReloadTicks == 0 || (Uint32)(now - s_lastForcedReloadTicks) >= 2000);
-    if (!changed && !forceReload)
+    if (!changed)
         return false;
 
     s_lastMtime = mtime;
     s_lastMtimeNs = mtimeNs;
     s_lastSize = size;
-    if (forceReload) s_lastForcedReloadTicks = now;
 
     const SavedInterfacePrefs prefs = loadSavedInterfacePrefs();
     activeFontSizeStorage() = prefs.fontSizePreset;
