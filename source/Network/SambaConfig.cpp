@@ -29,6 +29,8 @@ static bool askText(const char* title,
 
     if (!initial.empty()) {
         std::strncpy(buffer, initial.c_str(), sizeof(buffer) - 1);
+        swkbdConfigSetInitialText(&keyboard, buffer);
+        swkbdConfigSetInitialCursorPos(&keyboard, 1);
     }
 
     rc = swkbdShow(&keyboard, buffer, sizeof(buffer));
@@ -77,12 +79,23 @@ bool promptSambaServerConfig(const SambaServerConfig* existing,
         return false;
 
     // Contraseña.
+    std::string newPassword;
+    const bool hasExistingPassword = (existing != nullptr) && !existing->password.empty();
+    const char* pwGuide = hasExistingPassword
+        ? "Leave blank to keep saved password. Type a new one to replace it."
+        : "Blank: ask at login. Entered passwords are saved unencrypted on SD.";
     if (!askText("SAVED PASSWORD (OPTIONAL)",
-                 "Blank: ask at login. Entered passwords are saved unencrypted on SD.",
+                 pwGuide,
                  "",
-                 candidate.password,
+                 newPassword,
                  true))
         return false;
+    if (!newPassword.empty()) {
+        candidate.password = newPassword;
+    } else if (!hasExistingPassword) {
+        candidate.password.clear();
+    }
+    // Si hay password existente y el usuario deja vacío, se mantiene.
 
     // Dominio opcional.
     if (!askText("DOMAIN (OPTIONAL)",
